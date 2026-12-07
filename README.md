@@ -9,7 +9,7 @@ Keep Obsidian for Windows running quietly in the system tray.
 - Opening Obsidian again while it is hidden brings the existing window back instead of the vault picker.
 - Commands *Hide to tray* and *Show window* for your own hotkeys.
 
-Windows only. Desktop only.
+Windows only. Desktop only. Tested with Obsidian 1.15.1 on Windows 10.
 
 ## Settings
 

@@ -2,7 +2,7 @@
 	"id": "boot-to-tray",
 	"name": "Boot to Tray",
 	"version": "1.0.0",
-	"minAppVersion": "1.5.0",
+	"minAppVersion": "1.13.0",
 	"description": "Start with Windows straight into the system tray, and close the window to the tray instead of quitting.",
 	"author": "mjcaywt",
 	"authorUrl": "https://github.com/mjcaywt",

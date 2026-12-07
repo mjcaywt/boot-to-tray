@@ -3,3 +3,4 @@ main.js
 *.zip
 data.json
 .DS_Store
+release/

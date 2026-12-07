@@ -112,9 +112,37 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 	}
 
+	/**
+	 * Pop-out windows of this vault (the settings window, pop-out tabs) are separate
+	 * BrowserWindows rendered by the same process as the main window.
+	 */
+	private popoutWindows(): ElectronWindow[] {
+		try {
+			const pid = this.win.webContents.getOSProcessId();
+			const mainId = this.win.id;
+			return (this.remote.BrowserWindow.getAllWindows() as ElectronWindow[]).filter(
+				(w) => !w.isDestroyed() && w.id !== mainId && w.webContents.getOSProcessId() === pid,
+			);
+		} catch {
+			return [];
+		}
+	}
+
+	private hiddenPopoutIds = new Set<number>();
+
 	hideWindow(): void {
 		const w = this.win;
 		if (!w) return;
+		for (const p of this.popoutWindows()) {
+			try {
+				if (p.isVisible()) {
+					this.hiddenPopoutIds.add(p.id);
+					p.hide();
+				}
+			} catch {
+				// window went away meanwhile
+			}
+		}
 		try {
 			if (!w.isDestroyed() && w.isVisible()) w.hide();
 		} catch (e) {
@@ -130,9 +158,21 @@ export default class BootToTrayPlugin extends Plugin {
 			if (w.isDestroyed()) return;
 			if (w.isMinimized()) w.restore();
 			w.show();
-			w.focus();
 		} catch (e) {
 			console.error("Boot to Tray: show failed", e);
+		}
+		for (const p of this.popoutWindows()) {
+			try {
+				if (this.hiddenPopoutIds.has(p.id)) p.showInactive();
+			} catch {
+				// window went away meanwhile
+			}
+		}
+		this.hiddenPopoutIds.clear();
+		try {
+			w.focus();
+		} catch {
+			// ignore
 		}
 	}
 

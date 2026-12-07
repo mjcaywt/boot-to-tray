@@ -1,3 +1,5 @@
+import * as obsidian from "obsidian";
+
 const en = {
 	noRemote: "Boot to Tray: this Obsidian build does not expose the window API, the plugin is inactive.",
 	cmdHide: "Hide to tray",
@@ -46,9 +48,11 @@ const zh: Strings = {
 		"Self-hosted LiveSync 在窗口隐藏时会停止同步。请到它的同步设置里打开「Keep replication active in the background」。",
 };
 
+/** Obsidian's UI language; when the user never picked one it follows the system, so ask Obsidian. */
 function isChinese(): boolean {
 	try {
-		return (window.localStorage.getItem("language") ?? "").toLowerCase().startsWith("zh");
+		const lang = typeof obsidian.getLanguage === "function" ? obsidian.getLanguage() : obsidian.moment.locale();
+		return (lang ?? "").toLowerCase().startsWith("zh");
 	} catch {
 		return false;
 	}
