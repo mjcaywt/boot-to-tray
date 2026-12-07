@@ -2,17 +2,36 @@ import { Notice, Platform, Plugin, PluginSettingTab, Setting } from "obsidian";
 import type { App } from "obsidian";
 import { FALLBACK_ICON } from "./icon";
 import { t } from "./i18n";
+import {
+	DEFAULT_HOTKEY,
+	acceleratorFromEvent,
+	canonicalAccelerator,
+	canonicalObsidianHotkey,
+	displayHotkey,
+} from "./hotkey";
 
 interface BootToTraySettings {
 	autostart: boolean;
 	startHidden: boolean;
 	closeToTray: boolean;
+	/** Electron accelerator of the global show/hide hotkey; "" = off. */
+	hotkey: string;
+	/** Arguments last written to the startup entry (Electron can't read them back). */
+	loginArgs?: string;
 }
+
+export type HotkeyState =
+	| { kind: "off" }
+	| { kind: "ok"; acc: string }
+	| { kind: "taken"; acc: string }
+	| { kind: "obsidian"; acc: string; command: string }
+	| { kind: "invalid"; acc: string };
 
 const DEFAULT_SETTINGS: BootToTraySettings = {
 	autostart: false,
 	startHidden: true,
 	closeToTray: true,
+	hotkey: DEFAULT_HOTKEY,
 };
 
 /** Command-line switch our login item adds so a login launch knows it should stay hidden. */
@@ -54,31 +73,48 @@ export default class BootToTrayPlugin extends Plugin {
 	private decisionTimer: number | null = null;
 	private hiddenGuardUntil = 0;
 	private hookedUp = false;
+	private sessionEndingUntil = 0;
+	private registeredHotkey: string | null = null;
+	private hotkeySuspended = false;
+	hotkeyState: HotkeyState = { kind: "off" };
 
 	async onload(): Promise<void> {
+		if (Platform.isWin) {
+			this.remote = getRemote();
+			if (this.remote) {
+				this.win = this.remote.getCurrentWindow();
+				// Obsidian has already shown the window by now: hide it before anything that
+				// awaits. The startup entry only carries the switch while "Start in the tray" is on.
+				if (this.consumeHiddenSwitch()) {
+					this.hiddenGuardUntil = Date.now() + HIDDEN_GUARD_MS;
+					this.hideWindow();
+				}
+			}
+		}
 		await this.loadSettings();
 		this.addSettingTab(new BootToTraySettingTab(this.app, this));
 		if (!Platform.isWin) return;
-		this.remote = getRemote();
 		if (!this.remote) {
 			new Notice(t("noRemote"));
 			return;
 		}
-		this.win = this.remote.getCurrentWindow();
 
 		this.addCommand({ id: "hide-to-tray", name: t("cmdHide"), callback: () => this.hideWindow() });
 		this.addCommand({ id: "show-window", name: t("cmdShow"), callback: () => this.showWindow() });
 
 		this.hookUp();
 		await this.createTray();
-
-		if (this.consumeHiddenSwitch() && this.settings.startHidden) {
-			this.hiddenGuardUntil = Date.now() + HIDDEN_GUARD_MS;
-			this.hideWindow();
+		if (!this.tray && this.isHidden()) {
+			// No tray icon means no way back: don't stay hidden.
+			this.hiddenGuardUntil = 0;
+			this.showWindow();
 		}
+
 		this.app.workspace.onLayoutReady(() => {
 			if (Date.now() < this.hiddenGuardUntil) this.hideWindow();
 			this.syncLoginItem();
+			// After layout-ready so other plugins' hotkeys are known for the clash check.
+			this.applyHotkey(true);
 		});
 	}
 
@@ -93,9 +129,10 @@ export default class BootToTrayPlugin extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
 	}
 
-	async saveSettings(): Promise<void> {
+	/** @param autostartTurnedOn the user just switched "Start with Windows" on */
+	async saveSettings(autostartTurnedOn = false): Promise<void> {
 		await this.saveData(this.settings);
-		this.syncLoginItem();
+		this.syncLoginItem(autostartTurnedOn);
 	}
 
 	isSupported(): boolean {
@@ -209,7 +246,7 @@ export default class BootToTrayPlugin extends Plugin {
 	private onBeforeUnload = (e: BeforeUnloadEvent): void => {
 		// Let it through; the "unload" handler cleans up once the page really goes away
 		// (another beforeunload listener may still cancel it).
-		if (this.quitting || this.reloadBypass || !this.settings.closeToTray || this.appIsQuitting()) return;
+		if (this.quitting || this.reloadBypass || !this.settings.closeToTray || this.sessionEnding() || this.appIsQuitting()) return;
 		e.preventDefault();
 		e.returnValue = false as unknown as string;
 		e.stopImmediatePropagation();
@@ -231,13 +268,16 @@ export default class BootToTrayPlugin extends Plugin {
 			}
 			this.decisionTimer = null;
 			this.reloadBypass = true;
+			// After an earlier X-to-tray Obsidian still thinks this window is closing, and its own
+			// beforeunload would turn this reload into a quit.
+			this.clearObsidianClosingFlag();
 			window.location.reload();
 		};
 		this.decisionTimer = window.setTimeout(check, 0);
 	}
 
 	private onWindowClose = (e: any): void => {
-		if (this.quitting || !this.settings.closeToTray || this.appIsQuitting()) return;
+		if (this.quitting || !this.settings.closeToTray || this.sessionEnding() || this.appIsQuitting()) return;
 		this.lastCloseAt = Date.now();
 		try {
 			e.preventDefault();
@@ -245,13 +285,35 @@ export default class BootToTrayPlugin extends Plugin {
 			// beforeunload still cancels the close
 		}
 		this.hideWindow();
+		this.clearObsidianClosingFlag();
 	};
 
-	private onSessionEnd = (): void => {
-		// Windows shutdown / restart / log off: never block it.
-		this.quitting = true;
-		this.removeBeforeUnload();
+	/**
+	 * Obsidian's main process marks a window as closing on its "close" event and never clears
+	 * the mark (it expects the window to go away). Its renderer then treats the next reload as
+	 * a quit. Reset the mark once we have turned the close into a hide.
+	 */
+	private clearObsidianClosingFlag(): void {
+		try {
+			this.remote.getGlobal("Object").assign(this.win, { closing: false });
+		} catch (e) {
+			console.error("Boot to Tray: could not reset Obsidian's closing flag", e);
+		}
+	}
+
+	/** Windows asked whether it may shut down / restart / sign out: let every close through for a while. */
+	private onQuerySessionEnd = (): void => {
+		this.sessionEndingUntil = Date.now() + 60000;
 	};
+
+	/** The session really ends now. */
+	private onSessionEnd = (): void => {
+		this.quitting = true;
+	};
+
+	private sessionEnding(): boolean {
+		return Date.now() < this.sessionEndingUntil;
+	}
 
 	private onBeforeQuit = (): void => {
 		this.quitting = true;
@@ -295,6 +357,43 @@ export default class BootToTrayPlugin extends Plugin {
 		window.setTimeout(check, 0);
 	};
 
+	/**
+	 * An obsidian:// link or a double-clicked .md file while hidden: Obsidian only restores and
+	 * focuses the window, which leaves a hidden window hidden. Show it if the target is this vault.
+	 */
+	private onSecondInstance = (_e: any, argv: string[]): void => {
+		if (!this.isHidden() || !this.targetsThisVault(argv ?? [])) return;
+		this.showWindow();
+	};
+
+	private targetsThisVault(argv: string[]): boolean {
+		const name = this.app.vault.getName();
+		const id = (this.app as any).appId as string | undefined;
+		let base = "";
+		try {
+			base = ((this.app.vault.adapter as any).getBasePath?.() ?? "").toLowerCase();
+		} catch {
+			base = "";
+		}
+		for (const a of argv) {
+			if (/^obsidian:\/\//i.test(a)) {
+				try {
+					const u = new URL(a);
+					const vault = u.searchParams.get("vault");
+					if (vault) return vault === name || vault === id;
+					const path = u.searchParams.get("path");
+					if (path) return !!base && path.toLowerCase().startsWith(base);
+				} catch {
+					// not a URL we understand
+				}
+				return true;
+			}
+			if (/\.(md|canvas|base)$/i.test(a)) return !!base && a.toLowerCase().startsWith(base);
+		}
+		// Plain relaunch: the vault picker handler deals with it.
+		return false;
+	}
+
 	private appIsQuitting(): boolean {
 		try {
 			const ipc = (window as any).require("electron").ipcRenderer;
@@ -318,10 +417,11 @@ export default class BootToTrayPlugin extends Plugin {
 		};
 		listen(this.win, "close", this.onWindowClose);
 		listen(this.win, "show", this.onWindowShow);
-		listen(this.win, "query-session-end", this.onSessionEnd);
+		listen(this.win, "query-session-end", this.onQuerySessionEnd);
 		listen(this.win, "session-end", this.onSessionEnd);
 		listen(app, "before-quit", this.onBeforeQuit);
 		listen(app, "browser-window-created", this.onWindowCreated);
+		listen(app, "second-instance", this.onSecondInstance);
 		this.hookedUp = true;
 	}
 
@@ -348,13 +448,124 @@ export default class BootToTrayPlugin extends Plugin {
 			const app = this.remote.app;
 			off(this.win, "close", this.onWindowClose);
 			off(this.win, "show", this.onWindowShow);
-			off(this.win, "query-session-end", this.onSessionEnd);
+			off(this.win, "query-session-end", this.onQuerySessionEnd);
 			off(this.win, "session-end", this.onSessionEnd);
 			off(app, "before-quit", this.onBeforeQuit);
 			off(app, "browser-window-created", this.onWindowCreated);
+			off(app, "second-instance", this.onSecondInstance);
 		}
 		this.hookedUp = false;
+		this.unregisterHotkey();
 		this.destroyTray();
+	}
+
+	// ---------------------------------------------------------------- global hotkey
+
+	private onHotkey = (): void => {
+		let front = false;
+		try {
+			const w = this.win;
+			front = w.isVisible() && !w.isMinimized() && w.isFocused();
+		} catch {
+			front = false;
+		}
+		if (front) this.hideWindow();
+		else this.showWindow();
+	};
+
+	private unregisterHotkey(): void {
+		if (!this.registeredHotkey || !this.remote) {
+			this.registeredHotkey = null;
+			return;
+		}
+		try {
+			this.remote.globalShortcut.unregister(this.registeredHotkey);
+		} catch {
+			// app already quitting
+		}
+		this.registeredHotkey = null;
+	}
+
+	/** Name of the Obsidian command that already uses this key combination, if any. */
+	private obsidianClash(acc: string): string | null {
+		const want = canonicalAccelerator(acc);
+		try {
+			const hm = (this.app as any).hotkeyManager;
+			const cmds = (this.app as any).commands?.commands ?? {};
+			for (const id of Object.keys(cmds)) {
+				let hks = hm?.getHotkeys?.(id);
+				if (hks === undefined) hks = hm?.getDefaultHotkeys?.(id);
+				for (const hk of hks ?? []) {
+					if (canonicalObsidianHotkey(hk) === want) return cmds[id].name ?? id;
+				}
+			}
+		} catch (e) {
+			console.error("Boot to Tray: could not read Obsidian's hotkeys", e);
+		}
+		return null;
+	}
+
+	/** Register settings.hotkey system-wide; report a clash when notify is set. */
+	applyHotkey(notify: boolean): HotkeyState {
+		this.unregisterHotkey();
+		this.hotkeySuspended = false;
+		const acc = this.settings.hotkey;
+		let state: HotkeyState;
+		if (!this.isSupported() || !acc) {
+			state = { kind: "off" };
+		} else {
+			const command = this.obsidianClash(acc);
+			if (command) {
+				state = { kind: "obsidian", acc, command };
+			} else {
+				const gs = this.remote.globalShortcut;
+				let ok = false;
+				let invalid = false;
+				try {
+					// Held by this Obsidian already (another vault, or a page that crashed
+					// before cleaning up): take it over, the newest vault wins.
+					if (gs.isRegistered(acc)) gs.unregister(acc);
+					ok = !!gs.register(acc, this.onHotkey);
+				} catch (e) {
+					console.error("Boot to Tray: could not register the hotkey", e);
+					invalid = true;
+				}
+				if (ok) this.registeredHotkey = acc;
+				state = ok ? { kind: "ok", acc } : invalid ? { kind: "invalid", acc } : { kind: "taken", acc };
+			}
+		}
+		this.hotkeyState = state;
+		if (notify && state.kind !== "ok" && state.kind !== "off") this.tellUser(hotkeyProblem(state));
+		return state;
+	}
+
+	/** Free the hotkey while the user records a new one, so pressing it doesn't toggle the window. */
+	suspendHotkey(): void {
+		this.hotkeySuspended = true;
+		this.unregisterHotkey();
+	}
+
+	resumeHotkey(): void {
+		if (this.hotkeySuspended) this.applyHotkey(false);
+	}
+
+	/** A Notice when the window is on screen, a Windows notification from the tray icon otherwise. */
+	private tellUser(msg: string): void {
+		let visible = false;
+		try {
+			visible = this.win.isVisible();
+		} catch {
+			visible = false;
+		}
+		if (!visible && this.tray) {
+			try {
+				this.tray.displayBalloon({ iconType: "warning", title: "Obsidian", content: msg });
+				return;
+			} catch {
+				// fall back to a Notice
+			}
+		}
+		new Notice(msg, 15000);
 	}
 
 	// ---------------------------------------------------------------- tray
@@ -440,13 +651,37 @@ export default class BootToTrayPlugin extends Plugin {
 		};
 	}
 
-	syncLoginItem(): void {
+	private ourLoginItem(): any | null {
+		try {
+			const s = this.remote.app.getLoginItemSettings(this.loginItemOptions());
+			return ((s.launchItems ?? []) as any[]).find((i) => i.name === LOGIN_ITEM_NAME) ?? null;
+		} catch {
+			return null;
+		}
+	}
+
+	/**
+	 * Bring the startup entry in line with the settings. Only rewrites it when something
+	 * changed, and keeps it disabled if the user disabled it in Task Manager — unless the
+	 * user has just switched "Start with Windows" on.
+	 */
+	syncLoginItem(autostartTurnedOn = false): void {
 		if (!this.isSupported()) return;
 		const opts = this.loginItemOptions();
+		const argsKey = opts.args.join(" ");
 		try {
+			const ours = this.ourLoginItem();
 			if (this.settings.autostart) {
-				this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: true, enabled: true });
-			} else if (this.loginItemState().registered) {
+				const samePath = !!ours && String(ours.path ?? "").toLowerCase() === opts.path.toLowerCase();
+				if (autostartTurnedOn || !ours || !samePath || this.settings.loginArgs !== argsKey) {
+					const enabled = autostartTurnedOn || !ours ? true : ours.enabled !== false;
+					this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: true, enabled });
+					if (this.settings.loginArgs !== argsKey) {
+						this.settings.loginArgs = argsKey;
+						void this.saveData(this.settings);
+					}
+				}
+			} else if (ours) {
 				this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: false });
 			}
 		} catch (e) {
@@ -482,6 +717,19 @@ export default class BootToTrayPlugin extends Plugin {
 	}
 }
 
+function hotkeyProblem(s: HotkeyState): string {
+	switch (s.kind) {
+		case "taken":
+			return t("hotkeyTaken").replace("{acc}", displayHotkey(s.acc));
+		case "obsidian":
+			return t("hotkeyObsidian").replace("{acc}", displayHotkey(s.acc)).replace("{command}", s.command);
+		case "invalid":
+			return t("hotkeyInvalid").replace("{acc}", s.acc);
+		default:
+			return "";
+	}
+}
+
 class BootToTraySettingTab extends PluginSettingTab {
 	constructor(
 		app: App,
@@ -506,7 +754,7 @@ class BootToTraySettingTab extends PluginSettingTab {
 			.addToggle((tg) =>
 				tg.setValue(p.settings.autostart).onChange(async (v) => {
 					p.settings.autostart = v;
-					await p.saveSettings();
+					await p.saveSettings(v);
 					this.display();
 				}),
 			);
@@ -531,10 +779,118 @@ class BootToTraySettingTab extends PluginSettingTab {
 				}),
 			);
 
+		this.hotkeySetting(containerEl);
+
 		if (p.liveSyncKeepsRunning() === false) {
 			const warn = containerEl.createDiv({ cls: "boot-to-tray-warning" });
 			warn.createEl("p", { text: t("liveSyncWarning") });
 		}
+	}
+
+	hide(): void {
+		this.plugin.resumeHotkey();
+	}
+
+	private hotkeySetting(containerEl: HTMLElement): void {
+		const p = this.plugin;
+		const s = p.hotkeyState;
+		const setting = new Setting(containerEl).setName(t("hotkeyName"));
+		const desc = createFragment((f) => {
+			f.appendText(t("hotkeyDesc"));
+			f.createEl("br");
+			if (s.kind === "ok") f.appendText(t("hotkeyActive").replace("{acc}", displayHotkey(s.acc)));
+			else if (s.kind === "off") f.appendText(t("hotkeyOff"));
+			else f.createSpan({ text: `⚠️ ${hotkeyProblem(s)}`, cls: "mod-warning" });
+		});
+		setting.setDesc(desc);
+
+		let recording = false;
+		// Keys whose keydown we saw. Windows swallows the keydown of a combination another
+		// program has registered, so a keyup without its keydown means "taken".
+		const downCodes = new Set<string>();
+		setting.addText((tx) => {
+			const input = tx.inputEl;
+			input.readOnly = true;
+			input.style.width = "14em";
+			const showCurrent = () => {
+				input.value = p.settings.hotkey ? displayHotkey(p.settings.hotkey) : "";
+				input.placeholder = t("hotkeyClickToSet");
+			};
+			showCurrent();
+			input.addEventListener("focus", () => {
+				recording = true;
+				downCodes.clear();
+				p.suspendHotkey();
+				input.value = "";
+				input.placeholder = t("hotkeyPress");
+			});
+			input.addEventListener("blur", () => {
+				if (!recording) return;
+				recording = false;
+				p.resumeHotkey();
+				showCurrent();
+			});
+			input.addEventListener("keyup", (e: KeyboardEvent) => {
+				if (!recording) return;
+				const r = acceleratorFromEvent(e);
+				if (r.kind !== "ok" || downCodes.has(e.code)) {
+					downCodes.delete(e.code);
+					return;
+				}
+				e.preventDefault();
+				e.stopPropagation();
+				const msg = t("hotkeyTakenNow").replace("{acc}", displayHotkey(r.accelerator));
+				input.value = "";
+				input.placeholder = t("hotkeyPickAnother");
+				new Notice(msg, 10000);
+			});
+			input.addEventListener("keydown", async (e: KeyboardEvent) => {
+				e.preventDefault();
+				e.stopPropagation();
+				downCodes.add(e.code);
+				if (e.key === "Escape") {
+					input.blur();
+					return;
+				}
+				const r = acceleratorFromEvent(e);
+				if (r.kind === "modifier-only") return;
+				if (r.kind === "needs-modifier") {
+					input.placeholder = t("hotkeyNeedsModifier");
+					return;
+				}
+				if (r.kind === "unsupported") {
+					input.placeholder = t("hotkeyUnsupported");
+					return;
+				}
+				recording = false;
+				p.settings.hotkey = r.accelerator;
+				await p.saveSettings();
+				p.applyHotkey(true);
+				this.display();
+			});
+		});
+		setting.addExtraButton((b) =>
+			b
+				.setIcon("rotate-ccw")
+				.setTooltip(t("hotkeyReset"))
+				.onClick(async () => {
+					p.settings.hotkey = DEFAULT_HOTKEY;
+					await p.saveSettings();
+					p.applyHotkey(true);
+					this.display();
+				}),
+		);
+		setting.addExtraButton((b) =>
+			b
+				.setIcon("x")
+				.setTooltip(t("hotkeyClear"))
+				.onClick(async () => {
+					p.settings.hotkey = "";
+					await p.saveSettings();
+					p.applyHotkey(false);
+					this.display();
+				}),
+		);
 	}
 
 	private autostartDesc(): string {

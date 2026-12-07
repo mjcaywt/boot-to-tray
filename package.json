@@ -1,6 +1,6 @@
 {
 	"name": "boot-to-tray",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Start with Windows straight into the system tray, and close the window to the tray instead of quitting.",
 	"main": "main.js",
 	"private": true,
