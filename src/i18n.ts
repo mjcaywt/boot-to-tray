@@ -37,6 +37,8 @@ const en = {
 	hotkeyTaken: "{acc} is already used by another program, so it is not active. Pick another combination in Boot to Tray's settings.",
 	hotkeyObsidian:
 		"{acc} is already Obsidian's hotkey for \"{command}\", so it is not active. Pick another combination, or change that one under Settings → Hotkeys.",
+	hotkeyReserved:
+		"{acc} is a standard editing shortcut (copy, paste, undo and the like). As a system-wide hotkey it would stop working in every program, so it is not active. Pick another combination.",
 	hotkeyInvalid: "\"{acc}\" is not a valid key combination. Set it again in Boot to Tray's settings.",
 };
 
@@ -77,6 +79,7 @@ const zh: Strings = {
 	hotkeyClear: "关掉呼出快捷键",
 	hotkeyTaken: "{acc} 已经被别的软件占用了，这次没生效。请到 Boot to Tray 的设置里换一个组合键。",
 	hotkeyObsidian: "{acc} 和 Obsidian 里「{command}」的快捷键重复了，这次没生效。请换一个组合键，或者到 设置 → 快捷键 里把那个改掉。",
+	hotkeyReserved: "{acc} 是复制、粘贴、撤销这类通用快捷键，设成呼出快捷键后它在所有软件里都会失灵，所以没有启用。请换一个组合键。",
 	hotkeyInvalid: "「{acc}」不是有效的组合键，请到 Boot to Tray 的设置里重新设一次。",
 };
 

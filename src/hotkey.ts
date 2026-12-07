@@ -94,6 +94,32 @@ export function canonicalAccelerator(acc: string): string {
 	return canonical(parts.map((p) => (p === "Super" ? "Win" : p)), key);
 }
 
+/**
+ * Editing shortcuts that every program (Obsidian's editor included) relies on. Windows lets a
+ * program register them system-wide without complaint, and they then stop working everywhere,
+ * so they are refused. They are not in Obsidian's command list, so the clash check misses them.
+ */
+const RESERVED = new Set(
+	[
+		"Ctrl+C",
+		"Ctrl+X",
+		"Ctrl+V",
+		"Ctrl+Shift+V",
+		"Ctrl+Z",
+		"Ctrl+Shift+Z",
+		"Ctrl+Y",
+		"Ctrl+A",
+		"Ctrl+Insert",
+		"Ctrl+Backspace",
+		"Ctrl+Delete",
+		...["Left", "Right", "Up", "Down", "Home", "End"].flatMap((k) => [`Ctrl+${k}`, `Ctrl+Shift+${k}`]),
+	].map(canonicalAccelerator),
+);
+
+export function isReservedShortcut(acc: string): boolean {
+	return RESERVED.has(canonicalAccelerator(acc));
+}
+
 const OBSIDIAN_KEYS: Record<string, string> = {
 	ArrowUp: "Up",
 	ArrowDown: "Down",

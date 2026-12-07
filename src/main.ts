@@ -8,6 +8,7 @@ import {
 	canonicalAccelerator,
 	canonicalObsidianHotkey,
 	displayHotkey,
+	isReservedShortcut,
 } from "./hotkey";
 
 interface BootToTraySettings {
@@ -25,6 +26,7 @@ export type HotkeyState =
 	| { kind: "ok"; acc: string }
 	| { kind: "taken"; acc: string }
 	| { kind: "obsidian"; acc: string; command: string }
+	| { kind: "reserved"; acc: string }
 	| { kind: "invalid"; acc: string };
 
 const DEFAULT_SETTINGS: BootToTraySettings = {
@@ -42,6 +44,12 @@ const LOGIN_ITEM_NAME = "Obsidian (Boot to Tray)";
 const HIDDEN_START_WINDOW_S = 180;
 /** How long to keep re-hiding if Obsidian shows the window late during a hidden start (ms). */
 const HIDDEN_GUARD_MS = 15000;
+/**
+ * Holding the hotkey down makes Windows send it again and again (keyboard auto-repeat, first
+ * repeat after 250-1000 ms, 500 ms by default). A hotkey event this soon after the previous
+ * one counts as the same press (ms).
+ */
+const HOTKEY_REPEAT_MS = 700;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Electron objects reached through @electron/remote are untyped. */
 type Remote = any;
@@ -76,6 +84,7 @@ export default class BootToTrayPlugin extends Plugin {
 	private sessionEndingUntil = 0;
 	private registeredHotkey: string | null = null;
 	private hotkeySuspended = false;
+	private lastHotkeyAt = 0;
 	hotkeyState: HotkeyState = { kind: "off" };
 
 	async onload(): Promise<void> {
@@ -166,13 +175,25 @@ export default class BootToTrayPlugin extends Plugin {
 	}
 
 	private hiddenPopoutIds = new Set<number>();
+	/** The pop-out window (e.g. the settings window) that was in front when we hid everything. */
+	private focusedPopoutId: number | null = null;
+	/** Id of the Obsidian window that got the focus last (a tray click takes the focus away first). */
+	private lastFocusedId: number | null = null;
 
+	/**
+	 * Electron hides a window without activating another one, so a hidden window would keep
+	 * the keyboard and typing would go nowhere until the user clicks something. blur() hands
+	 * the focus to the next visible window first.
+	 */
 	hideWindow(): void {
 		const w = this.win;
 		if (!w) return;
 		for (const p of this.popoutWindows()) {
 			try {
 				if (p.isVisible()) {
+					const focused = p.isFocused();
+					if (focused || p.id === this.lastFocusedId) this.focusedPopoutId = p.id;
+					if (focused) p.blur();
 					this.hiddenPopoutIds.add(p.id);
 					p.hide();
 				}
@@ -181,13 +202,19 @@ export default class BootToTrayPlugin extends Plugin {
 			}
 		}
 		try {
-			if (!w.isDestroyed() && w.isVisible()) w.hide();
+			// isVisible() is false for a minimized window too; it still has its taskbar button
+			// (closing it from there must send it to the tray as well).
+			if (!w.isDestroyed() && (w.isVisible() || w.isMinimized())) {
+				if (w.isFocused()) w.blur();
+				w.hide();
+			}
 		} catch (e) {
 			console.error("Boot to Tray: hide failed", e);
 		}
 	}
 
-	showWindow(): void {
+	/** @param focusMain put the main window in front even if a pop-out window had the focus before hiding */
+	showWindow(focusMain = false): void {
 		this.hiddenGuardUntil = 0;
 		const w = this.win;
 		if (!w) return;
@@ -198,16 +225,22 @@ export default class BootToTrayPlugin extends Plugin {
 		} catch (e) {
 			console.error("Boot to Tray: show failed", e);
 		}
+		// Showing the main window puts it on top; give the front back to the pop-out that had it.
+		let front = w;
 		for (const p of this.popoutWindows()) {
 			try {
-				if (this.hiddenPopoutIds.has(p.id)) p.showInactive();
+				if (this.hiddenPopoutIds.has(p.id)) {
+					p.showInactive();
+					if (!focusMain && p.id === this.focusedPopoutId) front = p;
+				}
 			} catch {
 				// window went away meanwhile
 			}
 		}
 		this.hiddenPopoutIds.clear();
+		this.focusedPopoutId = null;
 		try {
-			w.focus();
+			front.focus();
 		} catch {
 			// ignore
 		}
@@ -327,6 +360,14 @@ export default class BootToTrayPlugin extends Plugin {
 		if (Date.now() < this.hiddenGuardUntil) this.hideWindow();
 	};
 
+	private onAnyWindowFocus = (_e: any, focused: ElectronWindow): void => {
+		try {
+			this.lastFocusedId = focused.id;
+		} catch {
+			// window went away meanwhile
+		}
+	};
+
 	/**
 	 * Launching Obsidian again while it is hidden in the tray makes Obsidian open the vault
 	 * picker; close that picker and bring this vault back instead.
@@ -363,7 +404,7 @@ export default class BootToTrayPlugin extends Plugin {
 	 */
 	private onSecondInstance = (_e: any, argv: string[]): void => {
 		if (!this.isHidden() || !this.targetsThisVault(argv ?? [])) return;
-		this.showWindow();
+		this.showWindow(true);
 	};
 
 	private targetsThisVault(argv: string[]): boolean {
@@ -421,6 +462,7 @@ export default class BootToTrayPlugin extends Plugin {
 		listen(this.win, "session-end", this.onSessionEnd);
 		listen(app, "before-quit", this.onBeforeQuit);
 		listen(app, "browser-window-created", this.onWindowCreated);
+		listen(app, "browser-window-focus", this.onAnyWindowFocus);
 		listen(app, "second-instance", this.onSecondInstance);
 		this.hookedUp = true;
 	}
@@ -452,6 +494,7 @@ export default class BootToTrayPlugin extends Plugin {
 			off(this.win, "session-end", this.onSessionEnd);
 			off(app, "before-quit", this.onBeforeQuit);
 			off(app, "browser-window-created", this.onWindowCreated);
+			off(app, "browser-window-focus", this.onAnyWindowFocus);
 			off(app, "second-instance", this.onSecondInstance);
 		}
 		this.hookedUp = false;
@@ -462,10 +505,15 @@ export default class BootToTrayPlugin extends Plugin {
 	// ---------------------------------------------------------------- global hotkey
 
 	private onHotkey = (): void => {
+		// A held key repeats: without this the window would flicker for as long as it is held.
+		const now = Date.now();
+		const repeat = now - this.lastHotkeyAt < HOTKEY_REPEAT_MS;
+		this.lastHotkeyAt = now;
+		if (repeat) return;
+		// "In front" = the main window or one of its pop-outs (settings window) has the focus.
 		let front = false;
 		try {
-			const w = this.win;
-			front = w.isVisible() && !w.isMinimized() && w.isFocused();
+			front = [this.win, ...this.popoutWindows()].some((w) => w.isVisible() && !w.isMinimized() && w.isFocused());
 		} catch {
 			front = false;
 		}
@@ -515,7 +563,9 @@ export default class BootToTrayPlugin extends Plugin {
 			state = { kind: "off" };
 		} else {
 			const command = this.obsidianClash(acc);
-			if (command) {
+			if (isReservedShortcut(acc)) {
+				state = { kind: "reserved", acc };
+			} else if (command) {
 				state = { kind: "obsidian", acc, command };
 			} else {
 				const gs = this.remote.globalShortcut;
@@ -530,7 +580,12 @@ export default class BootToTrayPlugin extends Plugin {
 					console.error("Boot to Tray: could not register the hotkey", e);
 					invalid = true;
 				}
-				if (ok) this.registeredHotkey = acc;
+				if (ok) {
+					this.registeredHotkey = acc;
+					// The keys may still be down (just recorded in the settings box): their
+					// auto-repeat must not toggle the window.
+					this.lastHotkeyAt = Date.now();
+				}
 				state = ok ? { kind: "ok", acc } : invalid ? { kind: "invalid", acc } : { kind: "taken", acc };
 			}
 		}
@@ -723,6 +778,8 @@ function hotkeyProblem(s: HotkeyState): string {
 			return t("hotkeyTaken").replace("{acc}", displayHotkey(s.acc));
 		case "obsidian":
 			return t("hotkeyObsidian").replace("{acc}", displayHotkey(s.acc)).replace("{command}", s.command);
+		case "reserved":
+			return t("hotkeyReserved").replace("{acc}", displayHotkey(s.acc));
 		case "invalid":
 			return t("hotkeyInvalid").replace("{acc}", s.acc);
 		default:
@@ -803,6 +860,13 @@ class BootToTraySettingTab extends PluginSettingTab {
 			else f.createSpan({ text: `⚠️ ${hotkeyProblem(s)}`, cls: "mod-warning" });
 		});
 		setting.setDesc(desc);
+		// Why a combination was just refused. Shown in the row itself: with the settings in
+		// their own window a Notice comes up in the main window, behind it.
+		const refusedEl = setting.descEl.createDiv({ cls: "mod-warning" });
+		const refuse = (msg: string) => {
+			refusedEl.setText(`⚠️ ${msg}`);
+			new Notice(msg, 10000);
+		};
 
 		let recording = false;
 		// Keys whose keydown we saw. Windows swallows the keydown of a combination another
@@ -821,6 +885,7 @@ class BootToTraySettingTab extends PluginSettingTab {
 				recording = true;
 				downCodes.clear();
 				p.suspendHotkey();
+				refusedEl.empty();
 				input.value = "";
 				input.placeholder = t("hotkeyPress");
 			});
@@ -839,10 +904,9 @@ class BootToTraySettingTab extends PluginSettingTab {
 				}
 				e.preventDefault();
 				e.stopPropagation();
-				const msg = t("hotkeyTakenNow").replace("{acc}", displayHotkey(r.accelerator));
 				input.value = "";
 				input.placeholder = t("hotkeyPickAnother");
-				new Notice(msg, 10000);
+				refuse(t("hotkeyTakenNow").replace("{acc}", displayHotkey(r.accelerator)));
 			});
 			input.addEventListener("keydown", async (e: KeyboardEvent) => {
 				e.preventDefault();
@@ -860,6 +924,12 @@ class BootToTraySettingTab extends PluginSettingTab {
 				}
 				if (r.kind === "unsupported") {
 					input.placeholder = t("hotkeyUnsupported");
+					return;
+				}
+				if (isReservedShortcut(r.accelerator)) {
+					if (e.repeat) return;
+					input.placeholder = t("hotkeyUnsupported");
+					refuse(t("hotkeyReserved").replace("{acc}", displayHotkey(r.accelerator)));
 					return;
 				}
 				recording = false;
