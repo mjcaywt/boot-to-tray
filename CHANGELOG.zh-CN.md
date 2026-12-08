@@ -9,6 +9,12 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 
 ## [未发布]
 
+## [1.2.3] - 2026-12-08
+
+### 变更
+
+- 按住快捷键不放时，窗口会在前台和托盘之间来回切换（最快每 0.15 秒一次），不再只切换一次。每按一下都立即生效，不再为区分「按住」和「又按了一下」而等待。在设置里刚录好的组合键，录的时候还没松开的那几下不会触发切换。
+
 ## [1.2.2] - 2026-12-08
 
 ### 修复
@@ -87,7 +93,8 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 - 「隐藏到托盘」「显示窗口」两个命令。
 - 英文和简体中文界面。
 
-[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...HEAD
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...HEAD
+[1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0

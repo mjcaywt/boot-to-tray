@@ -10,6 +10,12 @@ Release tags are the bare version number (`1.2.0`, no `v` prefix), as Obsidian r
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-08
+
+### Changed
+
+- Holding the hotkey down now keeps switching the window between the front and the tray, at most once every 0.15 s, instead of toggling only once. Every press acts at once (no more waiting to tell a held key from a new press). A combination just recorded in the settings doesn't toggle the window while its keys are still held.
+
 ## [1.2.2] - 2026-12-08
 
 ### Fixed
@@ -88,7 +94,8 @@ Initial release.
 - Commands "Hide to tray" and "Show window".
 - English and Simplified Chinese interface.
 
-[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...HEAD
+[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...HEAD
+[1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0

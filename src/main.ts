@@ -49,17 +49,16 @@ const HIDDEN_START_WINDOW_S = 180;
 /** How long to keep re-hiding if Obsidian shows the window late during a hidden start (ms). */
 const HIDDEN_GUARD_MS = 15000;
 /*
- * Holding the hotkey down makes Windows send it again and again (keyboard auto-repeat): the
- * first repeat after the repeat delay (250-1000 ms, 500 ms by default), then one every
- * 33-400 ms (33 ms by default). Tapping the key again while still holding Ctrl/Alt is a new
- * press and must toggle again. Electron gives no key-up, so tell them apart by timing.
+ * Holding the hotkey down makes Windows send it again and again (keyboard auto-repeat: the
+ * first repeat after 250-1000 ms, then one every ~33 ms by default). Like other apps' show/hide
+ * hotkeys, every event may toggle, but at most once per HOTKEY_THROTTLE_MS: holding the keys
+ * keeps switching the window between front and tray at that pace.
  */
-/** An event this long after the previous one can't be an auto-repeat: act at once (ms). */
-const REPEAT_DELAY_MAX_MS = 1100;
-/** Otherwise wait this long: another event inside it means the key is being held (ms). */
-const REPEAT_CONFIRM_MS = 100;
-/** Once the key is known to be held, events closer together than this are its repeats (ms). */
-const REPEAT_STREAM_MS = 200;
+const HOTKEY_THROTTLE_MS = 150;
+/** Toggles closer together than this alternate by visibility, not by focus (focus can lag) (ms). */
+const HOTKEY_BURST_MS = 1000;
+/** After (re)registering, ignore the keys that may still be held from recording them (ms). */
+const HOTKEY_SETTLE_MS = 1100;
 
 /** Undocumented parts of Obsidian's App this plugin reads (all optional: they may change). */
 interface ObsidianHotkey {
@@ -96,9 +95,9 @@ export default class BootToTrayPlugin extends Plugin {
 	private sessionEndingUntil = 0;
 	private registeredHotkey: string | null = null;
 	private hotkeySuspended = false;
+	private lastToggleAt = 0;
 	private lastHotkeyAt = 0;
-	private hotkeyHeld = false;
-	private hotkeyConfirmTimer: number | null = null;
+	private hotkeyQuietUntil = 0;
 	hotkeyState: HotkeyState = { kind: "off" };
 
 	async onload(): Promise<void> {
@@ -528,44 +527,34 @@ export default class BootToTrayPlugin extends Plugin {
 		const now = Date.now();
 		const gap = now - this.lastHotkeyAt;
 		this.lastHotkeyAt = now;
-		if (this.hotkeyConfirmTimer !== null) {
-			// A second event right behind the first: the key is held down, these are repeats.
-			window.clearTimeout(this.hotkeyConfirmTimer);
-			this.hotkeyConfirmTimer = null;
-			this.hotkeyHeld = true;
+		if (now < this.hotkeyQuietUntil) {
+			// Still the keys held while recording the combination: wait until they are released.
+			if (gap < 200) this.hotkeyQuietUntil = Math.max(this.hotkeyQuietUntil, now + 200);
 			return;
 		}
-		if (this.hotkeyHeld && gap < REPEAT_STREAM_MS) return;
-		this.hotkeyHeld = false;
-		if (gap > REPEAT_DELAY_MAX_MS) {
-			this.toggleFromHotkey();
-			return;
+		if (now - this.lastToggleAt < HOTKEY_THROTTLE_MS) return;
+		const burst = now - this.lastToggleAt < HOTKEY_BURST_MS;
+		this.lastToggleAt = now;
+		let hide = false;
+		try {
+			const w = this.win;
+			if (!w) return;
+			if (burst) {
+				// Held keys / quick presses: strictly alternate. Visibility changes at once; focus
+				// may not have arrived yet after the previous show.
+				hide = w.isVisible() && !w.isMinimized();
+			} else {
+				// "In front" = the main window or one of its pop-outs (settings window) has the focus.
+				hide = [w, ...this.popoutWindows()].some((x) => x.isVisible() && !x.isMinimized() && x.isFocused());
+			}
+		} catch {
+			hide = false;
 		}
-		// A new press soon after the last one, or the first repeat of a held key: repeats keep
-		// coming every few dozen ms, a new press doesn't.
-		this.hotkeyConfirmTimer = window.setTimeout(() => {
-			this.hotkeyConfirmTimer = null;
-			this.toggleFromHotkey();
-		}, REPEAT_CONFIRM_MS);
+		if (hide) this.hideWindow();
+		else this.showWindow();
 	};
 
-	private toggleFromHotkey(): void {
-		// "In front" = the main window or one of its pop-outs (settings window) has the focus.
-		let front = false;
-		try {
-			front = !!this.win && [this.win, ...this.popoutWindows()].some((w) => w.isVisible() && !w.isMinimized() && w.isFocused());
-		} catch {
-			front = false;
-		}
-		if (front) this.hideWindow();
-		else this.showWindow();
-	}
-
 	private unregisterHotkey(): void {
-		if (this.hotkeyConfirmTimer !== null) {
-			window.clearTimeout(this.hotkeyConfirmTimer);
-			this.hotkeyConfirmTimer = null;
-		}
 		if (!this.registeredHotkey || !this.remote) {
 			this.registeredHotkey = null;
 			return;
@@ -628,8 +617,7 @@ export default class BootToTrayPlugin extends Plugin {
 					this.registeredHotkey = acc;
 					// The keys may still be down (just recorded in the settings box): their
 					// auto-repeat must not toggle the window.
-					this.lastHotkeyAt = Date.now();
-					this.hotkeyHeld = false;
+					this.hotkeyQuietUntil = Date.now() + HOTKEY_SETTLE_MS;
 				}
 				state = ok ? { kind: "ok", acc } : invalid ? { kind: "invalid", acc } : { kind: "taken", acc };
 			}

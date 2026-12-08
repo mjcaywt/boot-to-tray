@@ -1,6 +1,6 @@
 {
 	"name": "boot-to-tray",
-	"version": "1.2.2",
+	"version": "1.2.3",
 	"description": "Start with Windows straight into the system tray, close the window to the tray instead of quitting, and show it with a global hotkey.",
 	"main": "main.js",
 	"private": true,
