@@ -48,12 +48,18 @@ const LOGIN_ITEM_NAME = "Obsidian (Boot to Tray)";
 const HIDDEN_START_WINDOW_S = 180;
 /** How long to keep re-hiding if Obsidian shows the window late during a hidden start (ms). */
 const HIDDEN_GUARD_MS = 15000;
-/**
- * Holding the hotkey down makes Windows send it again and again (keyboard auto-repeat, first
- * repeat after 250-1000 ms, 500 ms by default). A hotkey event this soon after the previous
- * one counts as the same press (ms).
+/*
+ * Holding the hotkey down makes Windows send it again and again (keyboard auto-repeat): the
+ * first repeat after the repeat delay (250-1000 ms, 500 ms by default), then one every
+ * 33-400 ms (33 ms by default). Tapping the key again while still holding Ctrl/Alt is a new
+ * press and must toggle again. Electron gives no key-up, so tell them apart by timing.
  */
-const HOTKEY_REPEAT_MS = 700;
+/** An event this long after the previous one can't be an auto-repeat: act at once (ms). */
+const REPEAT_DELAY_MAX_MS = 1100;
+/** Otherwise wait this long: another event inside it means the key is being held (ms). */
+const REPEAT_CONFIRM_MS = 100;
+/** Once the key is known to be held, events closer together than this are its repeats (ms). */
+const REPEAT_STREAM_MS = 200;
 
 /** Undocumented parts of Obsidian's App this plugin reads (all optional: they may change). */
 interface ObsidianHotkey {
@@ -91,6 +97,8 @@ export default class BootToTrayPlugin extends Plugin {
 	private registeredHotkey: string | null = null;
 	private hotkeySuspended = false;
 	private lastHotkeyAt = 0;
+	private hotkeyHeld = false;
+	private hotkeyConfirmTimer: number | null = null;
 	hotkeyState: HotkeyState = { kind: "off" };
 
 	async onload(): Promise<void> {
@@ -517,11 +525,31 @@ export default class BootToTrayPlugin extends Plugin {
 	// ---------------------------------------------------------------- global hotkey
 
 	private onHotkey = (): void => {
-		// A held key repeats: without this the window would flicker for as long as it is held.
 		const now = Date.now();
-		const repeat = now - this.lastHotkeyAt < HOTKEY_REPEAT_MS;
+		const gap = now - this.lastHotkeyAt;
 		this.lastHotkeyAt = now;
-		if (repeat) return;
+		if (this.hotkeyConfirmTimer !== null) {
+			// A second event right behind the first: the key is held down, these are repeats.
+			window.clearTimeout(this.hotkeyConfirmTimer);
+			this.hotkeyConfirmTimer = null;
+			this.hotkeyHeld = true;
+			return;
+		}
+		if (this.hotkeyHeld && gap < REPEAT_STREAM_MS) return;
+		this.hotkeyHeld = false;
+		if (gap > REPEAT_DELAY_MAX_MS) {
+			this.toggleFromHotkey();
+			return;
+		}
+		// A new press soon after the last one, or the first repeat of a held key: repeats keep
+		// coming every few dozen ms, a new press doesn't.
+		this.hotkeyConfirmTimer = window.setTimeout(() => {
+			this.hotkeyConfirmTimer = null;
+			this.toggleFromHotkey();
+		}, REPEAT_CONFIRM_MS);
+	};
+
+	private toggleFromHotkey(): void {
 		// "In front" = the main window or one of its pop-outs (settings window) has the focus.
 		let front = false;
 		try {
@@ -531,9 +559,13 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 		if (front) this.hideWindow();
 		else this.showWindow();
-	};
+	}
 
 	private unregisterHotkey(): void {
+		if (this.hotkeyConfirmTimer !== null) {
+			window.clearTimeout(this.hotkeyConfirmTimer);
+			this.hotkeyConfirmTimer = null;
+		}
 		if (!this.registeredHotkey || !this.remote) {
 			this.registeredHotkey = null;
 			return;
@@ -597,6 +629,7 @@ export default class BootToTrayPlugin extends Plugin {
 					// The keys may still be down (just recorded in the settings box): their
 					// auto-repeat must not toggle the window.
 					this.lastHotkeyAt = Date.now();
+					this.hotkeyHeld = false;
 				}
 				state = ok ? { kind: "ok", acc } : invalid ? { kind: "invalid", acc } : { kind: "taken", acc };
 			}

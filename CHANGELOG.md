@@ -10,6 +10,12 @@ Release tags are the bare version number (`1.2.0`, no `v` prefix), as Obsidian r
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-08
+
+### Fixed
+
+- The hotkey ignored a second press that came less than 0.7 s after the previous one, for example hiding and then showing the window while keeping Ctrl+Alt down. Holding the keys down is now told apart from pressing again by the keyboard's repeat pattern: every new press toggles, holding still toggles only once.
+
 ## [1.2.1] - 2026-12-08
 
 ### Fixed
@@ -82,7 +88,8 @@ Initial release.
 - Commands "Hide to tray" and "Show window".
 - English and Simplified Chinese interface.
 
-[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...HEAD
+[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...HEAD
+[1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0
 [1.1.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.0...1.1.1

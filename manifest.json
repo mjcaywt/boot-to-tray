@@ -1,7 +1,7 @@
 {
 	"id": "boot-to-tray",
 	"name": "Boot to Tray",
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"minAppVersion": "1.13.0",
 	"description": "Start with Windows straight into the system tray, close the window to the tray instead of quitting, and show it with a global hotkey.",
 	"author": "mjcaywt",

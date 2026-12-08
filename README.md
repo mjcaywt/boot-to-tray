@@ -68,7 +68,7 @@ Settings are stored per vault in `<vault>/.obsidian/plugins/boot-to-tray/data.js
 ## Show/hide hotkey
 
 - Press it in any program to bring Obsidian to the front, also when it is hidden in the tray. Press it again while Obsidian is in front to hide it; keyboard focus goes back to the program you were using before.
-- Holding the keys down toggles only once.
+- Holding the keys down toggles only once. Keeping Ctrl/Alt down and tapping the last key again toggles again, so you can hide and bring back the window without letting go of the modifiers.
 - To change it, click the box in the settings and press the new combination. It needs Ctrl, Alt or Win; F1–F24 also work on their own. Esc cancels.
 - The line under the setting shows the current combination and whether it is active.
 

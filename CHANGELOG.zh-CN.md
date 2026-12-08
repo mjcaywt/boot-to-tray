@@ -9,6 +9,12 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 
 ## [未发布]
 
+## [1.2.2] - 2026-12-08
+
+### 修复
+
+- 两次按快捷键间隔不到 0.7 秒时，第二次会被忽略，比如按住 Ctrl+Alt 不松、先藏起再叫回窗口。现在按键盘自动连发的规律区分「按住不放」和「又按了一下」：每按一下都会切换，按住不放仍然只切换一次。
+
 ## [1.2.1] - 2026-12-08
 
 ### 修复
@@ -81,7 +87,8 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 - 「隐藏到托盘」「显示窗口」两个命令。
 - 英文和简体中文界面。
 
-[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...HEAD
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...HEAD
+[1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0
 [1.1.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.0...1.1.1
