@@ -1,57 +1,187 @@
 # Boot to Tray
 
-Keep Obsidian for Windows running quietly in the system tray.
+Start with Windows straight into the system tray, close the window to the tray instead of quitting, and show it with a global hotkey.
 
-- **Start with Windows** – Obsidian opens when you sign in.
-- **Start in the tray** – that sign-in launch goes straight to the tray icon (the window may flash for a moment while Obsidian loads, about half a second on a typical PC). Opening Obsidian yourself still shows the window as usual.
-- **Close to the tray** – the close button (X) hides the window instead of quitting, so background work such as sync keeps going.
-- **Show/hide hotkey** – a system-wide key combination (default `Ctrl + Alt + O`, your choice) brings the window to the front from any program, or hides it when it is already in front (and gives the keyboard back to the program you were using). If the combination is already used by another program or by one of Obsidian's own hotkeys, the plugin tells you and leaves it off; copy/paste-style shortcuts such as `Ctrl + C` are refused.
-- **Tray icon** – left-click shows or hides the window; right-click for *Show Obsidian*, *Hide to tray* and *Quit Obsidian*.
-- Opening Obsidian again, an `obsidian://` link or a note file of this vault while it is hidden brings the existing window back.
-- Commands *Hide to tray* and *Show window* for Obsidian's own hotkeys.
+[![GitHub release](https://img.shields.io/github/v/release/mjcaywt/boot-to-tray?sort=semver)](https://github.com/mjcaywt/boot-to-tray/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/mjcaywt/boot-to-tray)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/mjcaywt/boot-to-tray/total)](https://github.com/mjcaywt/boot-to-tray/releases)
+[![Obsidian: desktop, Windows only](https://img.shields.io/badge/Obsidian-desktop%2C%20Windows%20only-7C3AED?logo=obsidian&logoColor=white)](https://obsidian.md)
 
-Windows only. Desktop only. Tested with Obsidian 1.15.1 on Windows 10.
+English | [简体中文](README.zh-CN.md)
+
+A plugin for [Obsidian](https://obsidian.md) on Windows. It keeps Obsidian running in the notification area (system tray) so sync and other background work carry on while the window is out of the way.
+
+## Features
+
+- **Start with Windows**: adds a startup entry for your Windows user, so Obsidian opens when you sign in.
+- **Start in the tray**: that sign-in launch hides the window as soon as the plugin loads. Opening Obsidian yourself still shows the window.
+- **Close to the tray**: the close button (X), Alt+F4 and the taskbar's **Close window** hide the window instead of quitting, so background work such as sync keeps running. Windows restart and shutdown are never blocked.
+- **Show/hide hotkey**: one system-wide key combination (default `Ctrl + Alt + O`) brings Obsidian to the front from any program and hides it again.
+- **Tray icon**: left-click shows or hides the window; right-click opens a small menu.
+- **No second window**: while Obsidian is hidden, starting it again, opening an `obsidian://` link for this vault, or opening one of this vault's note files brings the existing window back instead of showing the vault picker.
+- **Pop-out windows follow**: the settings window and pop-out windows hide and come back together with the main window.
+- **Safe to turn off**: disabling the plugin brings a hidden window back and frees the hotkey.
+- **11 languages**, following Obsidian's language setting.
+
+## Screenshots
+
+![Boot to Tray settings tab in English, with the Start with Windows, Start in the tray and Close to the tray toggles and the Show/hide hotkey box](docs/images/settings.png)
+
+![Right-click menu of the Obsidian tray icon with Show Obsidian, Hide to tray and Quit Obsidian](docs/images/tray-menu.png)
+
+## Installation
+
+### From Obsidian's community plugins
+
+Available after the plugin is approved for Obsidian's community directory.
+
+1. Open **Settings → Community plugins** and turn on community plugins if you haven't yet.
+2. Select **Browse**, search for **Boot to Tray**, then select **Install** and **Enable**.
+
+### Manually
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/mjcaywt/boot-to-tray/releases/latest).
+2. Put them in `<your vault>/.obsidian/plugins/boot-to-tray/` (create the folder if it doesn't exist).
+3. In **Settings → Community plugins**, select the reload button next to **Installed plugins** (or restart Obsidian), then enable **Boot to Tray**.
+
+To update, replace the three files and reload.
+
+### With BRAT
+
+1. Install and enable [BRAT](https://github.com/TfTHacker/obsidian42-brat).
+2. In BRAT's settings, select **Add beta plugin** and enter `mjcaywt/boot-to-tray`.
+3. Enable **Boot to Tray** under **Settings → Community plugins**.
+
+After installing, open **Settings → Boot to Tray**. Close to the tray and the hotkey work right away; **Start with Windows** stays off until you turn it on.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Start with Windows | off | Adds a startup entry named `Obsidian (Boot to Tray)` for your Windows user. If you disable that entry in Task Manager, the plugin leaves it disabled; switching this setting off and on again re-enables it. |
-| Start in the tray | on | The startup entry passes `--boot-to-tray-hidden`; when Obsidian starts with it, the window is hidden as soon as the plugin loads. |
-| Close to the tray | on | X hides the window. Quit from the tray menu. Windows restart and shutdown are not blocked. |
-| Show/hide hotkey | `Ctrl + Alt + O` | Click the box and press a combination (it needs Ctrl, Alt or Win; F1–F24 also work alone). The arrow button restores the default, the cross turns the hotkey off. A combination that is taken is refused with a message, and so are standard editing shortcuts (`Ctrl + C`, `Ctrl + V`, `Ctrl + Z` and the like), which would stop working in every program. If another program grabs the hotkey before Obsidian starts, a Windows notification tells you. Holding the keys down counts as one press. |
+| Start with Windows | Off | Adds a per-user startup entry named `Obsidian (Boot to Tray)` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. A status line under the toggle shows whether Windows will run it at the next sign-in. If you disable the entry in **Task Manager → Startup apps**, the plugin leaves it disabled; switching this setting off and on again re-enables it. |
+| Start in the tray | On | When Obsidian is started by that entry, the window is hidden as soon as the plugin loads. It may flash for about half a second first (see [FAQ](#the-window-flashes-at-sign-in)). Opening Obsidian yourself still shows the window. Only has an effect while Start with Windows is on. |
+| Close to the tray | On | X, Alt+F4 and the taskbar's **Close window** (also on a minimized window) hide the window instead of quitting. Quit from the tray menu. When off, closing the window quits Obsidian as usual. |
+| Show/hide hotkey | `Ctrl + Alt + O` | One system-wide key combination, see [below](#showhide-hotkey). The arrow button resets it to the default, the X button turns it off. |
 
-Turn **Start with Windows** off before you uninstall the plugin, otherwise the startup entry stays and Obsidian keeps opening at sign-in (with its window visible).
+Settings are stored per vault in `<vault>/.obsidian/plugins/boot-to-tray/data.json`. If you sync the `.obsidian` folder between PCs, the settings sync too. That includes Start with Windows, which then adds the startup entry on every PC the next time the vault opens there.
 
-## Self-hosted LiveSync users
+## Show/hide hotkey
 
-Self-hosted LiveSync pauses replication while the window is hidden. Turn on **Keep replication active in the background** in its sync settings, or your vault will not sync while Obsidian sits in the tray. The settings tab of this plugin warns you when that option is off.
+- Press it in any program to bring Obsidian to the front, also when it is hidden in the tray. Press it again while Obsidian is in front to hide it; keyboard focus goes back to the program you were using before.
+- Holding the keys down toggles only once.
+- To change it, click the box in the settings and press the new combination. It needs Ctrl, Alt or Win; F1–F24 also work on their own. Esc cancels.
+- The line under the setting shows the current combination and whether it is active.
 
-## Privacy and system access
+A combination is refused, with a message saying why, when it is:
 
-The plugin makes no network requests and does not read or write your notes. It uses Electron's window, tray, global-shortcut and login-item APIs through `@electron/remote`, which is how Obsidian plugins reach the desktop shell:
+- **Already registered by another program.** Detected while you record it, and again when Obsidian starts (a Windows notification if Obsidian is hidden, otherwise a notice in Obsidian).
+- **One of Obsidian's own hotkeys.** The message names the command. Pick another combination or change that hotkey under **Settings → Hotkeys**.
+- **A standard editing shortcut**: `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+Shift+V`, `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`, `Ctrl+A`, `Ctrl+Insert`, `Ctrl+Backspace`, `Ctrl+Delete`, and Ctrl or Ctrl+Shift with the arrow keys, Home or End. As a system-wide hotkey these would stop working in every program.
 
-- `app.setLoginItemSettings` / `app.getLoginItemSettings` to add, remove and check its own startup entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Obsidian (Boot to Tray)`).
-- `globalShortcut.register` / `unregister` for the show/hide hotkey only.
-- `Tray`, `Menu`, `BrowserWindow.hide/show` for the tray icon and the window.
+Limits:
 
-## Installing by hand
+- Programs that read keys through low-level keyboard hooks (some games, some input methods) can't be detected. If the hotkey stops working while such a program runs, pick another combination.
+- If two open vaults use the plugin with the same combination, the vault opened last owns it.
+- The hotkey works only while Obsidian is running.
 
-Copy `main.js` and `manifest.json` from the latest release into `<your vault>/.obsidian/plugins/boot-to-tray/`, restart Obsidian, then enable **Boot to Tray** under *Settings → Community plugins*.
+## Tray icon
 
----
+The icon is Obsidian's own; its tooltip reads `Obsidian - <vault name>`.
 
-## 中文说明
+- **Left-click**: show the window, or hide it if it is visible.
+- **Right-click**: **Show Obsidian**, **Hide to tray**, **Quit Obsidian**. Quit closes the whole app, including other open vaults.
 
-让 Windows 上的 Obsidian 安静地待在右下角托盘里。
+Windows may put a new icon in the overflow area behind the **^** arrow on the taskbar. Drag it onto the taskbar to keep it in view.
 
-- **开机自动启动**：登录 Windows 时自动打开 Obsidian。
-- **开机后直接进托盘**：开机这次只出现托盘图标（Obsidian 加载时窗口可能闪一下，一般电脑上约半秒）。自己手动打开 Obsidian 时照常显示窗口。
-- **点 × 关到托盘**：点关闭按钮时窗口缩到托盘，不退出，同步等后台工作照常进行。
-- **呼出快捷键**：默认 Ctrl + Alt + O，可以自己改。在任何软件里按一下把窗口叫到最前面，窗口已经在最前面时再按一下藏回托盘。组合键被别的软件或 Obsidian 自己的快捷键占用时会提醒你，并且不生效；Ctrl + C、Ctrl + V 这类通用快捷键不让设（设了会让它们在所有软件里失灵）。
-- **托盘图标**：左键显示或隐藏窗口；右键菜单有「显示 Obsidian」「隐藏到托盘」「退出 Obsidian」。
-- 藏在托盘时再双击 Obsidian 图标、点 obsidian:// 链接或双击这个库里的笔记文件，会直接把原来的窗口叫出来。
+## Self-hosted LiveSync
 
-用 Self-hosted LiveSync 同步的话，要在它的同步设置里打开「Keep replication active in the background」，否则窗口隐藏时不同步。
+[Self-hosted LiveSync](https://github.com/vrtmrz/obsidian-livesync) pauses replication while Obsidian's window is hidden, unless **Keep replication active in the background** is turned on in its sync settings. That option is desktop only and off by default. Turn it on on every PC where Obsidian sits in the tray, otherwise the vault doesn't sync while hidden.
 
-卸载插件前先关掉「开机自动启动」，不然开机启动项会留在系统里。
+Boot to Tray shows a warning in its settings tab when it can read that option and finds it off. The check relies on LiveSync's internals, so check the option yourself as well.
+
+## Privacy & permissions
+
+- No network requests, no telemetry.
+- Does not read or write your notes.
+- Settings are stored in the plugin's `data.json` in your vault.
+
+The plugin reaches the desktop shell through Electron APIs (via `@electron/remote`, as Obsidian plugins do) and touches only the following:
+
+| What it uses | What for |
+| --- | --- |
+| Window show / hide / focus (`BrowserWindow`) | Hiding and showing the main window, the settings window and pop-out windows |
+| `Tray`, `Menu` | The tray icon and its menu |
+| `globalShortcut` | Registering its one show/hide hotkey, nothing else |
+| `app.setLoginItemSettings` / `app.getLoginItemSettings` | Adding, removing and checking its own startup entry only |
+| App events (relaunch, new window) | Bringing the hidden window back when Obsidian is started again or a link or note of this vault is opened |
+| Obsidian's hotkey list | Detecting clashes with Obsidian's hotkeys |
+| Vault name and folder path | The tray tooltip, and telling whether an `obsidian://` link or note file belongs to this vault |
+| Self-hosted LiveSync's background option (read only, if installed) | The warning in the settings tab |
+
+## Compatibility
+
+- Obsidian desktop 1.13.0 or later. Not available on mobile.
+- Windows 10 and 11. Tested with Obsidian 1.15.1 on Windows 10.
+- On macOS and Linux the plugin does nothing; its settings tab says it only works on Windows.
+- Other plugins that also add a tray icon or change what closing the window does can interfere. If something behaves oddly, try with them turned off.
+
+## Languages
+
+The interface follows Obsidian's language (**Settings → General → Language**):
+
+English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, Español, Português (Brasil), Русский, Italiano.
+
+Other languages fall back to English. Corrections and new languages are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
+## FAQ
+
+### The window flashes at sign-in
+
+Expected. Obsidian creates and shows its window before it loads any plugin, so the plugin can only hide it once it runs. That takes about 0.4–0.5 seconds; a plugin can't avoid it.
+
+### The hotkey does nothing
+
+Open **Settings → Boot to Tray** and read the line under **Show/hide hotkey**.
+
+- A warning means the combination is taken by another program or an Obsidian hotkey. Pick another one.
+- If it says the hotkey is active but pressing it does nothing, a program with a low-level keyboard hook (a game, an input method) may be catching it first. Try another combination.
+- The hotkey works only while Obsidian is running.
+
+### Windows says "Obsidian is preventing shutdown"
+
+That should never happen: while Windows restarts, shuts down or signs out, the plugin lets every close through. If you see it, please [report a bug](https://github.com/mjcaywt/boot-to-tray/issues/new/choose).
+
+### The "Hide to tray" and "Show window" commands are gone
+
+They were removed in 1.2.0; the global hotkey and the tray icon do the same. Hotkeys you had bound to them simply stop doing anything. Remove them under **Settings → Hotkeys**.
+
+### I use several vaults
+
+- Each vault with the plugin enabled has its own settings and its own tray icon; the tooltip shows the vault name.
+- If the vaults use the same hotkey combination, the vault opened last owns it. Give each vault its own combination if you want one per vault.
+- All vaults share one startup entry. It starts Obsidian like the Start menu shortcut does, so Obsidian opens the vaults it normally opens. A vault with **Start with Windows** off removes the entry when it opens, so use the same **Start with Windows** and **Start in the tray** settings in every vault that has the plugin enabled.
+
+### Does it work on macOS or Linux?
+
+No. macOS has its own Dock and menu bar behavior for apps without an open window. Support for other systems isn't planned unless someone contributes it.
+
+## Uninstalling
+
+1. Turn **Start with Windows** off (in every vault where it is on).
+2. Disable and uninstall the plugin under **Settings → Community plugins**.
+
+If you skip step 1, the startup entry stays and Obsidian keeps opening at sign-in, with the window visible. To get rid of a leftover entry, disable it in **Task Manager → Startup apps**, or delete the `Obsidian (Boot to Tray)` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+
+Disabling the plugin while the window is hidden brings it back and frees the hotkey.
+
+## Contributing
+
+Bug reports, ideas, translations and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, see [SECURITY.md](SECURITY.md).
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © mjcaywt

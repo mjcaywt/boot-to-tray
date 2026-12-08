@@ -1,0 +1,4 @@
+/* Boot to Tray: width of the hotkey recorder box in the settings tab. */
+.boot-to-tray-hotkey-input {
+	width: 14em;
+}

@@ -1,0 +1,71 @@
+name: Bug report
+description: Something in Boot to Tray doesn't work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. English or Chinese both work (也欢迎用中文).
+
+        Before you start, please check the [FAQ](https://github.com/mjcaywt/boot-to-tray#faq) and make sure you are on the [latest release](https://github.com/mjcaywt/boot-to-tray/releases/latest). Security problems go to [private reporting](https://github.com/mjcaywt/boot-to-tray/security/advisories/new), not here.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Shown under Boot to Tray in Settings → Community plugins.
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: Settings → General shows the current version and the installer version.
+      placeholder: "1.15.1 (installer 1.15.1)"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows-version
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: textarea
+    id: other-plugins
+    attributes:
+      label: Other tray, window or sync plugins installed
+      description: For example Self-hosted LiveSync (and whether "Keep replication active in the background" is on). Write "none" if there are none.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Turn on Start with Windows and Start in the tray
+        2. Restart Windows and sign in
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. For startup or hotkey problems, include the status line shown under that setting in Settings → Boot to Tray. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: In Obsidian press Ctrl+Shift+I, open Console and copy the lines starting with "Boot to Tray" (and red errors right next to them). Leave empty if there are none.
+      render: text

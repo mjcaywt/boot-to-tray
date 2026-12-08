@@ -1,6 +1,8 @@
-import { Notice, Platform, Plugin, PluginSettingTab, Setting } from "obsidian";
-import type { App } from "obsidian";
+import { FileSystemAdapter, Notice, Platform, Plugin, PluginSettingTab } from "obsidian";
+import type { App, Setting, SettingDefinitionItem } from "obsidian";
 import { FALLBACK_ICON } from "./icon";
+import { getIpcRenderer, getRemote } from "./electron";
+import type { ElectronWindow, LaunchItem, Listener, NativeImage, PreventableEvent, Remote, Tray } from "./electron";
 import { t } from "./i18n";
 import {
 	DEFAULT_HOTKEY,
@@ -51,30 +53,32 @@ const HIDDEN_GUARD_MS = 15000;
  */
 const HOTKEY_REPEAT_MS = 700;
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- Electron objects reached through @electron/remote are untyped. */
-type Remote = any;
-type ElectronWindow = any;
-
-function getRemote(): Remote | null {
-	const req = (window as any).require;
-	if (typeof req !== "function") return null;
-	try {
-		return req("@electron/remote");
-	} catch {
-		// fall through
-	}
-	try {
-		return req("electron").remote ?? null;
-	} catch {
-		return null;
-	}
+/** Undocumented parts of Obsidian's App this plugin reads (all optional: they may change). */
+interface ObsidianHotkey {
+	modifiers?: string[];
+	key?: string;
 }
+interface AppInternals {
+	appId?: string;
+	hotkeyManager?: {
+		getHotkeys?(id: string): ObsidianHotkey[] | undefined;
+		getDefaultHotkeys?(id: string): ObsidianHotkey[] | undefined;
+	};
+	commands?: { commands?: Record<string, { name?: string } | undefined> };
+	plugins?: { plugins?: Record<string, LiveSyncLike | undefined> };
+}
+interface LiveSyncLike {
+	core?: { settings?: { keepReplicationActiveInBackground?: unknown } };
+	settings?: { keepReplicationActiveInBackground?: unknown };
+}
+
+type ToggleKey = "autostart" | "startHidden" | "closeToTray";
 
 export default class BootToTrayPlugin extends Plugin {
 	settings: BootToTraySettings = { ...DEFAULT_SETTINGS };
 	private remote: Remote | null = null;
 	private win: ElectronWindow | null = null;
-	private tray: any = null;
+	private tray: Tray | null = null;
 	private quitting = false;
 	private reloadBypass = false;
 	private lastCloseAt = 0;
@@ -108,9 +112,6 @@ export default class BootToTrayPlugin extends Plugin {
 			return;
 		}
 
-		this.addCommand({ id: "hide-to-tray", name: t("cmdHide"), callback: () => this.hideWindow() });
-		this.addCommand({ id: "show-window", name: t("cmdShow"), callback: () => this.showWindow() });
-
 		this.hookUp();
 		await this.createTray();
 		if (!this.tray && this.isHidden()) {
@@ -134,8 +135,18 @@ export default class BootToTrayPlugin extends Plugin {
 		if (wasHidden && !this.quitting) this.showWindow();
 	}
 
+	/** data.json may be hand-edited or from an older version: take only well-typed values. */
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const raw: unknown = await this.loadData();
+		const data: Partial<Record<keyof BootToTraySettings, unknown>> = raw && typeof raw === "object" ? raw : {};
+		const s: BootToTraySettings = { ...DEFAULT_SETTINGS };
+		for (const k of ["autostart", "startHidden", "closeToTray"] as const) {
+			const v = data[k];
+			if (typeof v === "boolean") s[k] = v;
+		}
+		if (typeof data.hotkey === "string") s.hotkey = data.hotkey;
+		if (typeof data.loginArgs === "string") s.loginArgs = data.loginArgs;
+		this.settings = s;
 	}
 
 	/** @param autostartTurnedOn the user just switched "Start with Windows" on */
@@ -163,10 +174,11 @@ export default class BootToTrayPlugin extends Plugin {
 	 * BrowserWindows rendered by the same process as the main window.
 	 */
 	private popoutWindows(): ElectronWindow[] {
+		if (!this.win || !this.remote) return [];
 		try {
 			const pid = this.win.webContents.getOSProcessId();
 			const mainId = this.win.id;
-			return (this.remote.BrowserWindow.getAllWindows() as ElectronWindow[]).filter(
+			return this.remote.BrowserWindow.getAllWindows().filter(
 				(w) => !w.isDestroyed() && w.id !== mainId && w.webContents.getOSProcessId() === pid,
 			);
 		} catch {
@@ -249,7 +261,7 @@ export default class BootToTrayPlugin extends Plugin {
 	private toggleWindow(): void {
 		let visible = false;
 		try {
-			visible = this.win.isVisible() && !this.win.isMinimized();
+			visible = !!this.win && this.win.isVisible() && !this.win.isMinimized();
 		} catch {
 			// treat as hidden
 		}
@@ -261,7 +273,7 @@ export default class BootToTrayPlugin extends Plugin {
 		this.quitting = true;
 		this.teardown();
 		try {
-			this.remote.app.quit();
+			this.remote?.app.quit();
 		} catch (e) {
 			console.error("Boot to Tray: quit failed", e);
 		}
@@ -281,7 +293,6 @@ export default class BootToTrayPlugin extends Plugin {
 		// (another beforeunload listener may still cancel it).
 		if (this.quitting || this.reloadBypass || !this.settings.closeToTray || this.sessionEnding() || this.appIsQuitting()) return;
 		e.preventDefault();
-		e.returnValue = false as unknown as string;
 		e.stopImmediatePropagation();
 		this.decide();
 	};
@@ -309,7 +320,7 @@ export default class BootToTrayPlugin extends Plugin {
 		this.decisionTimer = window.setTimeout(check, 0);
 	}
 
-	private onWindowClose = (e: any): void => {
+	private onWindowClose = (e: PreventableEvent): void => {
 		if (this.quitting || !this.settings.closeToTray || this.sessionEnding() || this.appIsQuitting()) return;
 		this.lastCloseAt = Date.now();
 		try {
@@ -328,7 +339,7 @@ export default class BootToTrayPlugin extends Plugin {
 	 */
 	private clearObsidianClosingFlag(): void {
 		try {
-			this.remote.getGlobal("Object").assign(this.win, { closing: false });
+			if (this.remote && this.win) this.remote.getGlobal("Object").assign(this.win, { closing: false });
 		} catch (e) {
 			console.error("Boot to Tray: could not reset Obsidian's closing flag", e);
 		}
@@ -360,7 +371,7 @@ export default class BootToTrayPlugin extends Plugin {
 		if (Date.now() < this.hiddenGuardUntil) this.hideWindow();
 	};
 
-	private onAnyWindowFocus = (_e: any, focused: ElectronWindow): void => {
+	private onAnyWindowFocus = (_e: unknown, focused: ElectronWindow): void => {
 		try {
 			this.lastFocusedId = focused.id;
 		} catch {
@@ -372,7 +383,7 @@ export default class BootToTrayPlugin extends Plugin {
 	 * Launching Obsidian again while it is hidden in the tray makes Obsidian open the vault
 	 * picker; close that picker and bring this vault back instead.
 	 */
-	private onWindowCreated = (_e: any, created: ElectronWindow): void => {
+	private onWindowCreated = (_e: unknown, created: ElectronWindow): void => {
 		if (!this.isHidden()) return;
 		let tries = 0;
 		const check = () => {
@@ -402,20 +413,16 @@ export default class BootToTrayPlugin extends Plugin {
 	 * An obsidian:// link or a double-clicked .md file while hidden: Obsidian only restores and
 	 * focuses the window, which leaves a hidden window hidden. Show it if the target is this vault.
 	 */
-	private onSecondInstance = (_e: any, argv: string[]): void => {
+	private onSecondInstance = (_e: unknown, argv: string[] | undefined): void => {
 		if (!this.isHidden() || !this.targetsThisVault(argv ?? [])) return;
 		this.showWindow(true);
 	};
 
 	private targetsThisVault(argv: string[]): boolean {
 		const name = this.app.vault.getName();
-		const id = (this.app as any).appId as string | undefined;
-		let base = "";
-		try {
-			base = ((this.app.vault.adapter as any).getBasePath?.() ?? "").toLowerCase();
-		} catch {
-			base = "";
-		}
+		const id = this.internals().appId;
+		const adapter = this.app.vault.adapter;
+		const base = adapter instanceof FileSystemAdapter ? adapter.getBasePath().toLowerCase() : "";
 		for (const a of argv) {
 			if (/^obsidian:\/\//i.test(a)) {
 				try {
@@ -437,19 +444,22 @@ export default class BootToTrayPlugin extends Plugin {
 
 	private appIsQuitting(): boolean {
 		try {
-			const ipc = (window as any).require("electron").ipcRenderer;
-			return !!ipc.sendSync("is-quitting");
+			return !!getIpcRenderer()?.sendSync("is-quitting");
 		} catch {
 			return false;
 		}
 	}
 
+	private internals(): AppInternals {
+		return this.app as unknown as AppInternals;
+	}
+
 	private hookUp(): void {
-		if (this.hookedUp || !this.win) return;
+		if (this.hookedUp || !this.win || !this.remote) return;
 		window.addEventListener("beforeunload", this.onBeforeUnload, { capture: true });
 		window.addEventListener("unload", this.onUnloadPage);
 		const app = this.remote.app;
-		const listen = (target: any, ev: string, fn: (...a: any[]) => void) => {
+		const listen = (target: ElectronWindow | Remote["app"], ev: string, fn: Listener) => {
 			try {
 				target.on(ev, fn);
 			} catch (e) {
@@ -479,8 +489,8 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 		this.removeBeforeUnload();
 		window.removeEventListener("unload", this.onUnloadPage);
-		if (this.hookedUp && this.remote) {
-			const off = (target: any, ev: string, fn: (...a: any[]) => void) => {
+		if (this.hookedUp && this.remote && this.win) {
+			const off = (target: ElectronWindow | Remote["app"], ev: string, fn: Listener) => {
 				try {
 					target.removeListener(ev, fn);
 				} catch {
@@ -513,7 +523,7 @@ export default class BootToTrayPlugin extends Plugin {
 		// "In front" = the main window or one of its pop-outs (settings window) has the focus.
 		let front = false;
 		try {
-			front = [this.win, ...this.popoutWindows()].some((w) => w.isVisible() && !w.isMinimized() && w.isFocused());
+			front = !!this.win && [this.win, ...this.popoutWindows()].some((w) => w.isVisible() && !w.isMinimized() && w.isFocused());
 		} catch {
 			front = false;
 		}
@@ -538,13 +548,13 @@ export default class BootToTrayPlugin extends Plugin {
 	private obsidianClash(acc: string): string | null {
 		const want = canonicalAccelerator(acc);
 		try {
-			const hm = (this.app as any).hotkeyManager;
-			const cmds = (this.app as any).commands?.commands ?? {};
+			const { hotkeyManager: hm, commands } = this.internals();
+			const cmds = commands?.commands ?? {};
 			for (const id of Object.keys(cmds)) {
 				let hks = hm?.getHotkeys?.(id);
 				if (hks === undefined) hks = hm?.getDefaultHotkeys?.(id);
 				for (const hk of hks ?? []) {
-					if (canonicalObsidianHotkey(hk) === want) return cmds[id].name ?? id;
+					if (canonicalObsidianHotkey(hk) === want) return cmds[id]?.name ?? id;
 				}
 			}
 		} catch (e) {
@@ -559,7 +569,7 @@ export default class BootToTrayPlugin extends Plugin {
 		this.hotkeySuspended = false;
 		const acc = this.settings.hotkey;
 		let state: HotkeyState;
-		if (!this.isSupported() || !acc) {
+		if (!this.remote || !this.isSupported() || !acc) {
 			state = { kind: "off" };
 		} else {
 			const command = this.obsidianClash(acc);
@@ -608,7 +618,7 @@ export default class BootToTrayPlugin extends Plugin {
 	private tellUser(msg: string): void {
 		let visible = false;
 		try {
-			visible = this.win.isVisible();
+			visible = !!this.win && this.win.isVisible();
 		} catch {
 			visible = false;
 		}
@@ -627,8 +637,9 @@ export default class BootToTrayPlugin extends Plugin {
 
 	private async createTray(): Promise<void> {
 		this.destroyTray();
+		if (!this.remote) return;
 		const { Tray, Menu, nativeImage, app } = this.remote;
-		let image: any = null;
+		let image: NativeImage | null = null;
 		try {
 			image = await app.getFileIcon(this.remote.process.execPath, { size: "normal" });
 		} catch {
@@ -678,7 +689,7 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 		if (!has) {
 			try {
-				has = (this.remote.process.argv as string[]).includes(`--${HIDDEN_SWITCH}`);
+				has = this.remote.process.argv.includes(`--${HIDDEN_SWITCH}`);
 			} catch {
 				has = false;
 			}
@@ -700,16 +711,17 @@ export default class BootToTrayPlugin extends Plugin {
 
 	private loginItemOptions(): { path: string; args: string[]; name: string } {
 		return {
-			path: this.remote.process.execPath,
+			path: this.remote?.process.execPath ?? "",
 			args: this.settings.startHidden ? [`--${HIDDEN_SWITCH}`] : [],
 			name: LOGIN_ITEM_NAME,
 		};
 	}
 
-	private ourLoginItem(): any | null {
+	private ourLoginItem(): LaunchItem | null {
+		if (!this.remote) return null;
 		try {
 			const s = this.remote.app.getLoginItemSettings(this.loginItemOptions());
-			return ((s.launchItems ?? []) as any[]).find((i) => i.name === LOGIN_ITEM_NAME) ?? null;
+			return (s.launchItems ?? []).find((i) => i.name === LOGIN_ITEM_NAME) ?? null;
 		} catch {
 			return null;
 		}
@@ -721,7 +733,7 @@ export default class BootToTrayPlugin extends Plugin {
 	 * user has just switched "Start with Windows" on.
 	 */
 	syncLoginItem(autostartTurnedOn = false): void {
-		if (!this.isSupported()) return;
+		if (!this.remote || !this.isSupported()) return;
 		const opts = this.loginItemOptions();
 		const argsKey = opts.args.join(" ");
 		try {
@@ -747,10 +759,10 @@ export default class BootToTrayPlugin extends Plugin {
 
 	/** What Windows will actually do at the next sign-in. */
 	loginItemState(): { registered: boolean; willLaunch: boolean } {
-		if (!this.isSupported()) return { registered: false, willLaunch: false };
+		if (!this.remote || !this.isSupported()) return { registered: false, willLaunch: false };
 		try {
 			const s = this.remote.app.getLoginItemSettings(this.loginItemOptions());
-			const items: any[] = s.launchItems ?? [];
+			const items = s.launchItems ?? [];
 			const ours = items.find((i) => i.name === LOGIN_ITEM_NAME);
 			const registered = !!ours || !!s.openAtLogin;
 			const willLaunch = ours ? ours.enabled !== false : !!s.executableWillLaunchAtLogin;
@@ -763,7 +775,7 @@ export default class BootToTrayPlugin extends Plugin {
 	/** Self-hosted LiveSync pauses while the window is hidden unless this option is on. */
 	liveSyncKeepsRunning(): boolean | null {
 		try {
-			const p = (this.app as any).plugins?.plugins?.["obsidian-livesync"];
+			const p = this.internals().plugins?.plugins?.["obsidian-livesync"];
 			const v = p?.core?.settings?.keepReplicationActiveInBackground ?? p?.settings?.keepReplicationActiveInBackground;
 			return typeof v === "boolean" ? v : null;
 		} catch {
@@ -795,63 +807,51 @@ class BootToTraySettingTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
-	display(): void {
-		const { containerEl } = this;
+	getSettingDefinitions(): SettingDefinitionItem[] {
 		const p = this.plugin;
-		containerEl.empty();
+		if (!p.isSupported()) return [{ name: t("windowsOnly") }];
+		return [
+			{
+				// A render row rather than a control: Obsidian does not re-render a focused control
+				// row, and the status line in its description has to follow the toggle.
+				name: t("autostartName"),
+				desc: this.autostartDesc(),
+				render: (setting) => {
+					setting.addToggle((tg) =>
+						tg.setValue(p.settings.autostart).onChange((v) => void this.setControlValue("autostart", v)),
+					);
+				},
+			},
+			{ name: t("startHiddenName"), desc: t("startHiddenDesc"), control: { type: "toggle", key: "startHidden" } },
+			{ name: t("closeToTrayName"), desc: t("closeToTrayDesc"), control: { type: "toggle", key: "closeToTray" } },
+			{ name: t("hotkeyName"), desc: t("hotkeyDesc"), render: (setting) => this.renderHotkey(setting) },
+			{
+				name: "Self-hosted LiveSync",
+				desc: t("liveSyncWarning"),
+				visible: () => p.liveSyncKeepsRunning() === false,
+			},
+		];
+	}
 
-		if (!p.isSupported()) {
-			containerEl.createEl("p", { text: t("windowsOnly") });
-			return;
-		}
+	getControlValue(key: string): unknown {
+		return isToggleKey(key) ? this.plugin.settings[key] : undefined;
+	}
 
-		new Setting(containerEl)
-			.setName(t("autostartName"))
-			.setDesc(this.autostartDesc())
-			.addToggle((tg) =>
-				tg.setValue(p.settings.autostart).onChange(async (v) => {
-					p.settings.autostart = v;
-					await p.saveSettings(v);
-					this.display();
-				}),
-			);
-
-		new Setting(containerEl)
-			.setName(t("startHiddenName"))
-			.setDesc(t("startHiddenDesc"))
-			.addToggle((tg) =>
-				tg.setValue(p.settings.startHidden).onChange(async (v) => {
-					p.settings.startHidden = v;
-					await p.saveSettings();
-				}),
-			);
-
-		new Setting(containerEl)
-			.setName(t("closeToTrayName"))
-			.setDesc(t("closeToTrayDesc"))
-			.addToggle((tg) =>
-				tg.setValue(p.settings.closeToTray).onChange(async (v) => {
-					p.settings.closeToTray = v;
-					await p.saveSettings();
-				}),
-			);
-
-		this.hotkeySetting(containerEl);
-
-		if (p.liveSyncKeepsRunning() === false) {
-			const warn = containerEl.createDiv({ cls: "boot-to-tray-warning" });
-			warn.createEl("p", { text: t("liveSyncWarning") });
-		}
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		if (!isToggleKey(key) || typeof value !== "boolean") return;
+		this.plugin.settings[key] = value;
+		await this.plugin.saveSettings(key === "autostart" && value);
+		// The status line under "Start with Windows" depends on what was just written.
+		if (key === "autostart") this.update();
 	}
 
 	hide(): void {
 		this.plugin.resumeHotkey();
 	}
 
-	private hotkeySetting(containerEl: HTMLElement): void {
+	private renderHotkey(setting: Setting): void {
 		const p = this.plugin;
 		const s = p.hotkeyState;
-		const setting = new Setting(containerEl).setName(t("hotkeyName"));
 		const desc = createFragment((f) => {
 			f.appendText(t("hotkeyDesc"));
 			f.createEl("br");
@@ -867,6 +867,12 @@ class BootToTraySettingTab extends PluginSettingTab {
 			refusedEl.setText(`⚠️ ${msg}`);
 			new Notice(msg, 10000);
 		};
+		const save = async (acc: string, notify: boolean) => {
+			p.settings.hotkey = acc;
+			await p.saveSettings();
+			p.applyHotkey(notify);
+			this.update();
+		};
 
 		let recording = false;
 		// Keys whose keydown we saw. Windows swallows the keydown of a combination another
@@ -875,7 +881,7 @@ class BootToTraySettingTab extends PluginSettingTab {
 		setting.addText((tx) => {
 			const input = tx.inputEl;
 			input.readOnly = true;
-			input.style.width = "14em";
+			input.addClass("boot-to-tray-hotkey-input");
 			const showCurrent = () => {
 				input.value = p.settings.hotkey ? displayHotkey(p.settings.hotkey) : "";
 				input.placeholder = t("hotkeyClickToSet");
@@ -908,7 +914,7 @@ class BootToTraySettingTab extends PluginSettingTab {
 				input.placeholder = t("hotkeyPickAnother");
 				refuse(t("hotkeyTakenNow").replace("{acc}", displayHotkey(r.accelerator)));
 			});
-			input.addEventListener("keydown", async (e: KeyboardEvent) => {
+			input.addEventListener("keydown", (e: KeyboardEvent) => {
 				e.preventDefault();
 				e.stopPropagation();
 				downCodes.add(e.code);
@@ -933,33 +939,23 @@ class BootToTraySettingTab extends PluginSettingTab {
 					return;
 				}
 				recording = false;
-				p.settings.hotkey = r.accelerator;
-				await p.saveSettings();
-				p.applyHotkey(true);
-				this.display();
+				// Leave the box before the row re-renders: Obsidian refocuses a re-rendered row
+				// that had the focus, which would start a new recording (and catch this keyup).
+				input.blur();
+				void save(r.accelerator, true);
 			});
 		});
 		setting.addExtraButton((b) =>
 			b
 				.setIcon("rotate-ccw")
 				.setTooltip(t("hotkeyReset"))
-				.onClick(async () => {
-					p.settings.hotkey = DEFAULT_HOTKEY;
-					await p.saveSettings();
-					p.applyHotkey(true);
-					this.display();
-				}),
+				.onClick(() => void save(DEFAULT_HOTKEY, true)),
 		);
 		setting.addExtraButton((b) =>
 			b
 				.setIcon("x")
 				.setTooltip(t("hotkeyClear"))
-				.onClick(async () => {
-					p.settings.hotkey = "";
-					await p.saveSettings();
-					p.applyHotkey(false);
-					this.display();
-				}),
+				.onClick(() => void save("", false)),
 		);
 	}
 
@@ -970,4 +966,8 @@ class BootToTraySettingTab extends PluginSettingTab {
 		if (s.registered) return `${t("autostartDesc")} ${t("autostartBlocked")}`;
 		return `${t("autostartDesc")} ${t("autostartMissing")}`;
 	}
+}
+
+function isToggleKey(key: string): key is ToggleKey {
+	return key === "autostart" || key === "startHidden" || key === "closeToTray";
 }

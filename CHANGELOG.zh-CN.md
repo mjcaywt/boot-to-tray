@@ -1,0 +1,78 @@
+# 更新日志
+
+Boot to Tray 每个版本值得一提的改动都记在这里。
+
+格式参照 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+版本标签就是版本号本身（如 `1.2.0`，前面不带 `v`），这是 Obsidian 的要求。
+
+[English](CHANGELOG.md)
+
+## [未发布]
+
+## [1.2.0] - 2026-12-08
+
+### 新增
+
+- 界面支持 11 种语言，跟随 Obsidian 的语言设置：English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español、Português (Brasil)、Русский、Italiano。
+- 新增 `styles.css`，设置页的排版不再写在内联样式里。手动安装时记得和 `main.js`、`manifest.json` 一起复制。
+- 中英文 README、更新日志、贡献指南、安全说明和 issue 模板。
+- 用 Obsidian 官方的 ESLint 规则（`eslint-plugin-obsidianmd`）做代码检查。
+- 发布包改由 GitHub Actions 构建，并附带构建来源证明（build provenance attestation）。
+
+### 变更
+
+- 设置页改用 Obsidian 的声明式设置，各选项可以在设置搜索里搜到。
+
+### 移除
+
+- 「隐藏到托盘」和「显示窗口」两个命令（英文界面叫 Hide to tray / Show window）。它们和全局快捷键、托盘图标的功能重复。以前在 设置 → 快捷键 里给它们绑定的快捷键现在按了没有反应（也不会再和全局快捷键冲突），可以到那里删掉。
+
+## [1.1.1] - 2026-12-07
+
+### 修复
+
+- 按住快捷键不放时，窗口不再来回闪。
+- 隐藏窗口后，键盘输入交还给之前在用的软件。
+- 隐藏再显示后，设置窗口会回到最前面。
+- 不允许把 Ctrl+C、Ctrl+V、Ctrl+Z 这类通用编辑快捷键设成呼出快捷键。
+- 组合键被拒绝时，原因直接显示在设置项里。
+- 在任务栏上关闭最小化的窗口，现在也会缩到托盘。
+
+## [1.1.0] - 2026-12-07
+
+### 新增
+
+- 全局呼出快捷键（默认 Ctrl+Alt+O，可自定义）。组合键被别的软件或 Obsidian 的快捷键占用时会提醒。
+- 窗口藏着时，打开这个仓库的 `obsidian://` 链接或笔记文件，会把窗口叫回来。
+
+### 变更
+
+- 开机后直接进托盘时，窗口更早被藏起来，闪的时间更短。
+- 在任务管理器里禁用的启动项，插件不会再擅自启用。
+
+### 修复
+
+- 关到托盘之后，「重新加载 Obsidian（不保存当前编辑内容）」等重新加载操作可能会直接退出 Obsidian。
+- Windows 关机被取消后，点 × 会退出 Obsidian 而不是缩到托盘。
+- 托盘图标创建失败时，窗口会显示出来，不再一直藏着找不回来。
+
+## [1.0.0] - 2026-12-07
+
+首个版本。
+
+### 新增
+
+- 开机自动启动。
+- 开机后直接进托盘。
+- 点 × 关到托盘。
+- 托盘图标和右键菜单。
+- 窗口藏着时再次启动 Obsidian，会把原窗口叫回来，不再弹出仓库选择界面。
+- 弹出窗口和设置窗口跟随主窗口一起隐藏、显示。
+- 「隐藏到托盘」「显示窗口」两个命令。
+- 英文和简体中文界面。
+
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0
+[1.1.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.0...1.1.1
+[1.1.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.0.0...1.1.0
+[1.0.0]: https://github.com/mjcaywt/boot-to-tray/releases/tag/1.0.0
