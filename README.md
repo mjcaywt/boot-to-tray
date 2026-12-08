@@ -41,7 +41,7 @@ Available after the plugin is approved for Obsidian's community directory.
 ### Manually
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/mjcaywt/boot-to-tray/releases/latest).
-2. Put them in `<your vault>/.obsidian/plugins/boot-to-tray/` (create the folder if it doesn't exist).
+2. Put them in your vault's `.obsidian/plugins/boot-to-tray/` folder (create the folder if it doesn't exist).
 3. In **Settings → Community plugins**, select the reload button next to **Installed plugins** (or restart Obsidian), then enable **Boot to Tray**.
 
 To update, replace the three files and reload.
