@@ -40,6 +40,8 @@ const DEFAULT_SETTINGS: BootToTraySettings = {
 
 /** Command-line switch our login item adds so a login launch knows it should stay hidden. */
 const HIDDEN_SWITCH = "boot-to-tray-hidden";
+/** Local-storage key: this vault created the startup entry on this PC. */
+const OWNS_LOGIN_ITEM_KEY = "boot-to-tray-owns-startup-entry";
 /** Registry value name (HKCU\...\Run) of our login item. */
 const LOGIN_ITEM_NAME = "Obsidian (Boot to Tray)";
 /** A login launch is only honoured this long after Obsidian started (seconds). */
@@ -149,10 +151,10 @@ export default class BootToTrayPlugin extends Plugin {
 		this.settings = s;
 	}
 
-	/** @param autostartTurnedOn the user just switched "Start with Windows" on */
-	async saveSettings(autostartTurnedOn = false): Promise<void> {
+	/** @param autostartChanged the user just switched "Start with Windows" on (true) or off (false) in this vault */
+	async saveSettings(autostartChanged?: boolean): Promise<void> {
 		await this.saveData(this.settings);
-		this.syncLoginItem(autostartTurnedOn);
+		this.syncLoginItem(autostartChanged);
 	}
 
 	isSupported(): boolean {
@@ -728,28 +730,48 @@ export default class BootToTrayPlugin extends Plugin {
 	}
 
 	/**
+	 * Whether this vault, on this PC, wrote the startup entry. Kept in Obsidian's local storage
+	 * (per vault and per device), not in data.json, so that it neither syncs to other PCs nor
+	 * is shared with other vaults: all vaults share the one startup entry, and a vault that
+	 * never turned "Start with Windows" on must not delete the entry another vault created.
+	 */
+	private ownsLoginItem(): boolean {
+		return this.app.loadLocalStorage(OWNS_LOGIN_ITEM_KEY) === true;
+	}
+
+	private setOwnsLoginItem(owns: boolean): void {
+		this.app.saveLocalStorage(OWNS_LOGIN_ITEM_KEY, owns ? true : null);
+	}
+
+	/**
 	 * Bring the startup entry in line with the settings. Only rewrites it when something
 	 * changed, and keeps it disabled if the user disabled it in Task Manager — unless the
-	 * user has just switched "Start with Windows" on.
+	 * user has just switched "Start with Windows" on. With the setting off, removes the entry
+	 * only when the user just switched it off here, or when this vault created it on this PC.
 	 */
-	syncLoginItem(autostartTurnedOn = false): void {
+	syncLoginItem(autostartChanged?: boolean): void {
 		if (!this.remote || !this.isSupported()) return;
 		const opts = this.loginItemOptions();
 		const argsKey = opts.args.join(" ");
+		const turnedOn = autostartChanged === true;
 		try {
 			const ours = this.ourLoginItem();
 			if (this.settings.autostart) {
 				const samePath = !!ours && String(ours.path ?? "").toLowerCase() === opts.path.toLowerCase();
-				if (autostartTurnedOn || !ours || !samePath || this.settings.loginArgs !== argsKey) {
-					const enabled = autostartTurnedOn || !ours ? true : ours.enabled !== false;
+				if (turnedOn || !ours || !samePath || this.settings.loginArgs !== argsKey) {
+					const enabled = turnedOn || !ours ? true : ours.enabled !== false;
 					this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: true, enabled });
 					if (this.settings.loginArgs !== argsKey) {
 						this.settings.loginArgs = argsKey;
 						void this.saveData(this.settings);
 					}
 				}
-			} else if (ours) {
-				this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: false });
+				this.setOwnsLoginItem(true);
+			} else {
+				if (ours && (autostartChanged === false || this.ownsLoginItem())) {
+					this.remote.app.setLoginItemSettings({ ...opts, openAtLogin: false });
+				}
+				this.setOwnsLoginItem(false);
 			}
 		} catch (e) {
 			console.error("Boot to Tray: could not update the startup entry", e);
@@ -840,7 +862,7 @@ class BootToTraySettingTab extends PluginSettingTab {
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		if (!isToggleKey(key) || typeof value !== "boolean") return;
 		this.plugin.settings[key] = value;
-		await this.plugin.saveSettings(key === "autostart" && value);
+		await this.plugin.saveSettings(key === "autostart" ? value : undefined);
 		// The status line under "Start with Windows" depends on what was just written.
 		if (key === "autostart") this.update();
 	}

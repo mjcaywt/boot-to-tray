@@ -10,6 +10,16 @@ Release tags are the bare version number (`1.2.0`, no `v` prefix), as Obsidian r
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-08
+
+### Fixed
+
+- With several vaults using the plugin, opening a vault where "Start with Windows" was never switched on no longer deletes the startup entry another vault created. Each vault remembers on this PC whether it created the entry.
+
+### Changed
+
+- README: the Privacy & permissions section lists the one Electron IPC call (`is-quitting`) the community directory flags, and what it is for.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added
@@ -72,7 +82,8 @@ Initial release.
 - Commands "Hide to tray" and "Show window".
 - English and Simplified Chinese interface.
 
-[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0
 [1.1.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.0.0...1.1.0

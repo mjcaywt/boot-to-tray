@@ -117,6 +117,7 @@ The plugin reaches the desktop shell through Electron APIs (via `@electron/remot
 | Obsidian's hotkey list | Detecting clashes with Obsidian's hotkeys |
 | Vault name and folder path | The tray tooltip, and telling whether an `obsidian://` link or note file belongs to this vault |
 | Self-hosted LiveSync's background option (read only, if installed) | The warning in the settings tab |
+| One synchronous Electron IPC call, `is-quitting` (Obsidian's own channel; the community directory lists it as "Electron IPC") | Asking Obsidian whether it is quitting or restarting for an update, so that closing to the tray never blocks a real quit |
 
 ## Compatibility
 
@@ -159,7 +160,7 @@ They were removed in 1.2.0; the global hotkey and the tray icon do the same. Hot
 
 - Each vault with the plugin enabled has its own settings and its own tray icon; the tooltip shows the vault name.
 - If the vaults use the same hotkey combination, the vault opened last owns it. Give each vault its own combination if you want one per vault.
-- All vaults share one startup entry. It starts Obsidian like the Start menu shortcut does, so Obsidian opens the vaults it normally opens. A vault with **Start with Windows** off removes the entry when it opens, so use the same **Start with Windows** and **Start in the tray** settings in every vault that has the plugin enabled.
+- All vaults share one startup entry. It starts Obsidian like the Start menu shortcut does, so Obsidian opens the vaults it normally opens. Only the vault where you switched **Start with Windows** on (on this PC) manages the entry: a vault that never had it on leaves the entry alone, and switching it off in any vault removes it.
 
 ### Does it work on macOS or Linux?
 

@@ -9,6 +9,16 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 
 ## [未发布]
 
+## [1.2.1] - 2026-12-08
+
+### 修复
+
+- 多个仓库都装了本插件时，打开一个从没开过「开机自动启动」的仓库，不会再删掉另一个仓库创建的启动项。每个仓库会在这台电脑上记住启动项是不是自己创建的。
+
+### 变更
+
+- README 的「隐私和权限」一节写明插件市场审核标出的那一处 Electron IPC 调用（`is-quitting`）是做什么用的。
+
 ## [1.2.0] - 2026-12-08
 
 ### 新增
@@ -71,7 +81,8 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 - 「隐藏到托盘」「显示窗口」两个命令。
 - 英文和简体中文界面。
 
-[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...HEAD
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.1...1.2.0
 [1.1.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.0.0...1.1.0

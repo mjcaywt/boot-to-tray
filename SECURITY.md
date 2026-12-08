@@ -34,6 +34,7 @@ Like every Obsidian community plugin, Boot to Tray runs inside Obsidian with the
 - Registers one global hotkey. Windows tells the plugin only when that exact combination is pressed; it does not see any other keys.
 - Adds, checks and removes one startup entry, the value `Obsidian (Boot to Tray)` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. It points to Obsidian's own executable, optionally with `--boot-to-tray-hidden`.
 - Reads Obsidian's hotkey list, the vault name and folder path, and (if installed) one option of Self-hosted LiveSync.
+- Makes one synchronous Electron IPC call on Obsidian's own `is-quitting` channel, to let a real quit or an update restart through. This is the "Electron IPC" item on the community directory's review.
 - Stores its settings in `data.json` in the plugin's folder inside your vault.
 
 ## Verifying a release
