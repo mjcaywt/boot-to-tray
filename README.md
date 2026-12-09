@@ -21,6 +21,7 @@ A plugin for [Obsidian](https://obsidian.md) on Windows. It keeps Obsidian runni
 - **No second window**: while Obsidian is hidden, starting it again, opening an `obsidian://` link for this vault, or opening one of this vault's note files brings the existing window back instead of showing the vault picker.
 - **Pop-out windows follow**: the settings window and pop-out windows hide and come back together with the main window.
 - **Safe to turn off**: disabling the plugin brings a hidden window back and frees the hotkey.
+- **Self-hosted LiveSync reconnect**: if LiveSync could not reach its server at start-up (for example because Windows signed in before the network was ready) and stays disconnected, its live sync is restarted in the background. The window is not touched.
 - **11 languages**, following Obsidian's language setting.
 
 ## Screenshots
@@ -62,6 +63,7 @@ After installing, open **Settings → Boot to Tray**. Close to the tray and the 
 | Start in the tray | On | When Obsidian is started by that entry, the window is hidden as soon as the plugin loads. It may flash for about half a second first (see [FAQ](#the-window-flashes-at-sign-in)). Opening Obsidian yourself still shows the window. Only has an effect while Start with Windows is on. |
 | Close to the tray | On | X, Alt+F4 and the taskbar's **Close window** (also on a minimized window) hide the window instead of quitting. Quit from the tray menu. When off, closing the window quits Obsidian as usual. |
 | Show/hide hotkey | `Ctrl + Alt + O` | One system-wide key combination, see [below](#showhide-hotkey). The arrow button resets it to the default, the X button turns it off. |
+| Reconnect Self-hosted LiveSync | On | Only shown when Self-hosted LiveSync is installed. Restarts its live sync when it stays disconnected, see [below](#self-hosted-livesync). |
 
 Settings are stored per vault in `<vault>/.obsidian/plugins/boot-to-tray/data.json`. If you sync the `.obsidian` folder between PCs, the settings sync too. That includes Start with Windows, which then adds the startup entry on every PC the next time the vault opens there.
 
@@ -99,6 +101,8 @@ Windows may put a new icon in the overflow area behind the **^** arrow on the ta
 
 Boot to Tray shows a warning in its settings tab when it can read that option and finds it off. The check relies on LiveSync's internals, so check the option yourself as well.
 
+When LiveSync's live sync can't reach the server as it starts (Obsidian opened at sign-in before the network, Wi-Fi or a VPN was ready, or the server was down), LiveSync stays disconnected and only tries again after Windows reports the network coming back, which never happens if the PC stayed online. With **Reconnect Self-hosted LiveSync** on, Boot to Tray looks at LiveSync's connection state every 30 seconds. When it is still disconnected on the next look, the plugin asks LiveSync to start its live sync again, the same call LiveSync makes itself when it resumes. If the server is still unreachable, it tries again after 1, 2, 4 and 8 minutes, then every 15 minutes, until the connection is back. Nothing happens while LiveSync is not in LiveSync mode, is paused, or is paused on purpose because the window is hidden and the background option above is off. The window is never shown, focused or restarted for this. This also relies on LiveSync's internals (tested with LiveSync 1.0.54); with a LiveSync version that works differently it does nothing.
+
 ## Privacy & permissions
 
 - No network requests, no telemetry.
@@ -117,6 +121,7 @@ The plugin reaches the desktop shell through Electron APIs (via `@electron/remot
 | Obsidian's hotkey list | Detecting clashes with Obsidian's hotkeys |
 | Vault name and folder path | The tray tooltip, and telling whether an `obsidian://` link or note file belongs to this vault |
 | Self-hosted LiveSync's background option (read only, if installed) | The warning in the settings tab |
+| Self-hosted LiveSync's settings, state and live-sync start call (if installed and Reconnect Self-hosted LiveSync is on) | Restarting LiveSync's live sync when it stays disconnected |
 | One synchronous Electron IPC call, `is-quitting` (Obsidian's own channel; the community directory lists it as "Electron IPC") | Asking Obsidian whether it is quitting or restarting for an update, so that closing to the tray never blocks a real quit |
 
 ## Compatibility

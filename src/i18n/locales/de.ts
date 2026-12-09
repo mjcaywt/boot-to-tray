@@ -23,6 +23,9 @@ export const de: Strings = {
 		"Die Schaltfläche zum Schließen (X) blendet das Fenster im Infobereich aus, statt Obsidian zu beenden. Beenden kannst du es über das Menü des Symbols im Infobereich.",
 	liveSyncWarning:
 		"Self-hosted LiveSync synchronisiert nicht, solange das Fenster ausgeblendet ist. Aktiviere in den Synchronisierungseinstellungen „Keep replication active in the background“.",
+	reconnectName: "Self-hosted LiveSync neu verbinden",
+	reconnectDesc:
+		"Wenn LiveSync seinen Server nicht erreicht hat (zum Beispiel, weil Obsidian gestartet ist, bevor das Netzwerk bereit war) und getrennt bleibt, wird die Live-Synchronisierung im Hintergrund neu gestartet. Das Fenster bleibt unberührt. Solange der Server nicht erreichbar ist, folgen weitere Versuche in wachsenden Abständen (bis zu 15 Minuten).",
 	hotkeyName: "Tastenkürzel zum Anzeigen/Ausblenden",
 	hotkeyDesc:
 		"Funktioniert überall, auch wenn Obsidian im Infobereich ausgeblendet ist: Holt das Fenster in den Vordergrund oder blendet es aus, wenn es bereits im Vordergrund ist. Klicke in das Feld und drücke eine Tastenkombination.",

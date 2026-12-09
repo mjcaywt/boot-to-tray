@@ -9,6 +9,12 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 
 ## [未发布]
 
+## [1.3.0] - 2026-12-09
+
+### 新增
+
+- **自动重连 Self-hosted LiveSync**（默认开，装了 LiveSync 才显示）：LiveSync 的实时同步在启动时连不上服务器、之后一直断着时，插件在后台把它重新接上；服务器还连不上就隔 1、2、4、8 分钟再试，之后每 15 分钟一次。不会显示、聚焦或重启窗口。
+
 ## [1.2.3] - 2026-12-08
 
 ### 变更
@@ -93,7 +99,8 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 - 「隐藏到托盘」「显示窗口」两个命令。
 - 英文和简体中文界面。
 
-[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...HEAD
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1

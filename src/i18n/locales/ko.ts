@@ -23,6 +23,9 @@ export const ko: Strings = {
 		"닫기 버튼(X)을 누르면 종료하지 않고 창을 알림 영역으로 숨깁니다. 종료하려면 알림 영역 아이콘의 메뉴를 사용하세요.",
 	liveSyncWarning:
 		"창이 숨겨져 있는 동안에는 Self-hosted LiveSync가 동기화를 멈춥니다. 동기화 설정에서 “Keep replication active in the background”를 켜세요.",
+	reconnectName: "Self-hosted LiveSync 자동 재연결",
+	reconnectDesc:
+		"LiveSync가 서버에 연결하지 못하고(예: 네트워크가 준비되기 전에 Obsidian이 시작됨) 끊긴 상태로 남아 있으면 백그라운드에서 라이브 동기화를 다시 시작합니다. 창은 건드리지 않습니다. 서버에 계속 연결할 수 없으면 간격을 늘려 가며 다시 시도합니다(최대 15분).",
 	hotkeyName: "표시/숨기기 단축키",
 	hotkeyDesc:
 		"Obsidian이 알림 영역에 숨겨져 있어도 어디서든 작동합니다. 창을 맨 앞으로 가져오고, 이미 맨 앞에 있으면 숨깁니다. 입력란을 클릭한 뒤 키 조합을 누르세요.",

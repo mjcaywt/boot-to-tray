@@ -23,6 +23,9 @@ export const ja: Strings = {
 		"閉じるボタン (X) を押すと、終了せずにウィンドウを通知領域に隠します。終了するときは、通知領域のアイコンのメニューから行ってください。",
 	liveSyncWarning:
 		"Self-hosted LiveSync は、ウィンドウが隠れている間は同期を停止します。同期設定で「Keep replication active in the background」をオンにしてください。",
+	reconnectName: "Self-hosted LiveSync を自動で再接続",
+	reconnectDesc:
+		"LiveSync がサーバーに接続できず（例：ネットワークの準備が整う前に Obsidian が起動した）切断されたままになった場合、バックグラウンドでライブ同期を再開します。ウィンドウには触れません。サーバーに届かない間は、間隔を延ばしながら再試行します（最長 15 分）。",
 	hotkeyName: "表示/非表示のホットキー",
 	hotkeyDesc:
 		"Obsidian が通知領域に隠れていても、どこからでも使えます。ウィンドウを前面に出し、すでに前面にあるときは隠します。入力ボックスをクリックして、キーの組み合わせを押してください。",

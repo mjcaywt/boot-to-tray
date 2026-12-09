@@ -21,6 +21,9 @@ export const en = {
 	closeToTrayDesc: "The close button (X) hides the window to the tray instead of quitting. Quit from the tray icon's menu.",
 	liveSyncWarning:
 		"Self-hosted LiveSync stops syncing while the window is hidden. Turn on \"Keep replication active in the background\" in its sync settings.",
+	reconnectName: "Reconnect Self-hosted LiveSync",
+	reconnectDesc:
+		"If LiveSync could not reach its server (for example because Obsidian started before the network was ready) and stays disconnected, restart its live sync in the background. The window is not touched. While the server stays unreachable, it tries again with growing pauses (up to 15 minutes).",
 	hotkeyName: "Show/hide hotkey",
 	hotkeyDesc:
 		"Works everywhere, even while Obsidian is hidden in the tray: brings the window to the front, or hides it when it is already in front. Click the box and press a key combination.",

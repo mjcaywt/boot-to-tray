@@ -20,6 +20,9 @@ export const zh: Strings = {
 	closeToTrayDesc: "点右上角 × 时窗口缩到托盘，不退出。要真正退出，右键托盘图标选「退出 Obsidian」。",
 	liveSyncWarning:
 		"Self-hosted LiveSync 在窗口隐藏时会停止同步。请到它的同步设置里打开「Keep replication active in the background」。",
+	reconnectName: "自动重连 Self-hosted LiveSync",
+	reconnectDesc:
+		"LiveSync 连不上服务器后（比如开机时网络还没准备好）会一直断着、不再重试。打开这项后，插件会在后台把它的实时同步重新接上，不动窗口。服务器一直连不上时，间隔逐渐拉长再试（最长 15 分钟）。",
 	hotkeyName: "呼出快捷键",
 	hotkeyDesc: "在任何软件里都能用，Obsidian 藏在托盘时也行：按一下把窗口叫到最前面；窗口已经在最前面时再按一下，藏回托盘。点一下右边的框，再按想要的组合键。",
 	hotkeyActive: "当前：{acc}（已生效）。",

@@ -20,6 +20,9 @@ export const zhTW: Strings = {
 	closeToTrayDesc: "按下關閉按鈕 (X) 時，視窗會隱藏到系統匣，而不是結束程式。若要結束，請使用系統匣圖示的選單。",
 	liveSyncWarning:
 		"視窗隱藏時，Self-hosted LiveSync 會停止同步。請在其同步設定中開啟「Keep replication active in the background」。",
+	reconnectName: "自動重新連線 Self-hosted LiveSync",
+	reconnectDesc:
+		"LiveSync 連不上伺服器後（例如開機時網路還沒就緒）會一直中斷、不再重試。開啟這項後，外掛會在背景把它的即時同步重新接上，不會動到視窗。伺服器一直連不上時，會逐漸拉長間隔再試（最長 15 分鐘）。",
 	hotkeyName: "顯示/隱藏快速鍵",
 	hotkeyDesc:
 		"在任何地方都能使用，即使 Obsidian 隱藏在系統匣中也一樣：將視窗帶到最前面，若視窗已在最前面則將其隱藏。請點一下輸入框，再按下按鍵組合。",

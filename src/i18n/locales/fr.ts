@@ -23,6 +23,9 @@ export const fr: Strings = {
 		"Le bouton de fermeture (X) masque la fenêtre dans la zone de notification au lieu de quitter. Pour quitter, utilisez le menu de l’icône dans la zone de notification.",
 	liveSyncWarning:
 		"Self-hosted LiveSync arrête la synchronisation tant que la fenêtre est masquée. Activez «\u00a0Keep replication active in the background\u00a0» dans ses paramètres de synchronisation.",
+	reconnectName: "Reconnecter Self-hosted LiveSync",
+	reconnectDesc:
+		"Si LiveSync n'a pas pu joindre son serveur (par exemple parce qu'Obsidian a démarré avant que le réseau soit prêt) et reste déconnecté, sa synchronisation en direct est relancée en arrière-plan. La fenêtre n'est pas touchée. Tant que le serveur reste injoignable, de nouvelles tentatives ont lieu à intervalles croissants (jusqu'à 15 minutes).",
 	hotkeyName: "Raccourci clavier afficher/masquer",
 	hotkeyDesc:
 		"Fonctionne partout, même quand Obsidian est masqué dans la zone de notification\u00a0: amène la fenêtre au premier plan, ou la masque si elle y est déjà. Cliquez dans le champ, puis appuyez sur une combinaison de touches.",

@@ -21,6 +21,8 @@ interface BootToTraySettings {
 	hotkey: string;
 	/** Arguments last written to the startup entry (Electron can't read them back). */
 	loginArgs?: string;
+	/** Restart Self-hosted LiveSync's live sync when it failed to connect and stays disconnected. */
+	reconnectLiveSync: boolean;
 }
 
 export type HotkeyState =
@@ -36,6 +38,7 @@ const DEFAULT_SETTINGS: BootToTraySettings = {
 	startHidden: true,
 	closeToTray: true,
 	hotkey: DEFAULT_HOTKEY,
+	reconnectLiveSync: true,
 };
 
 /** Command-line switch our login item adds so a login launch knows it should stay hidden. */
@@ -59,6 +62,18 @@ const HOTKEY_THROTTLE_MS = 150;
 const HOTKEY_BURST_MS = 1000;
 /** After (re)registering, ignore the keys that may still be held from recording them (ms). */
 const HOTKEY_SETTLE_MS = 1100;
+/*
+ * Self-hosted LiveSync gives up when its live sync can't reach the server at start-up (for
+ * example Obsidian started at sign-in before the network or a VPN was ready) and only tries
+ * again after the browser reports the network coming back, which never happens while the PC
+ * stayed online. We look every LIVESYNC_CHECK_MS; disconnected in two looks in a row = stuck,
+ * then we restart its live sync, pausing longer after every failed try.
+ */
+const LIVESYNC_CHECK_MS = 30000;
+const LIVESYNC_RETRY_MIN_MS = 60000;
+const LIVESYNC_RETRY_MAX_MS = 15 * 60000;
+/** Replicator states of a live sync that is not running. */
+const LIVESYNC_STUCK = new Set(["NOT_CONNECTED", "ERRORED", "CLOSED"]);
 
 /** Undocumented parts of Obsidian's App this plugin reads (all optional: they may change). */
 interface ObsidianHotkey {
@@ -74,12 +89,27 @@ interface AppInternals {
 	commands?: { commands?: Record<string, { name?: string } | undefined> };
 	plugins?: { plugins?: Record<string, LiveSyncLike | undefined> };
 }
+/** The parts of Self-hosted LiveSync (1.0.x) this plugin reads or calls (all optional: they may change). */
+interface LiveSyncSettings {
+	keepReplicationActiveInBackground?: unknown;
+	isConfigured?: unknown;
+	liveSync?: unknown;
+	remoteType?: unknown;
+}
+interface LiveSyncServices {
+	setting?: { currentSettings?(): LiveSyncSettings | undefined };
+	appLifecycle?: { isReady?(): boolean; isSuspended?(): boolean };
+	replicator?: { getActiveReplicator?(): { syncStatus?: unknown } | null | undefined };
+	replication?: {
+		startContinuous?(options: { trigger: string; interaction: { kind: string } }): Promise<unknown>;
+	};
+}
 interface LiveSyncLike {
-	core?: { settings?: { keepReplicationActiveInBackground?: unknown } };
-	settings?: { keepReplicationActiveInBackground?: unknown };
+	core?: { settings?: LiveSyncSettings; services?: LiveSyncServices };
+	settings?: LiveSyncSettings;
 }
 
-type ToggleKey = "autostart" | "startHidden" | "closeToTray";
+type ToggleKey = "autostart" | "startHidden" | "closeToTray" | "reconnectLiveSync";
 
 export default class BootToTrayPlugin extends Plugin {
 	settings: BootToTraySettings = { ...DEFAULT_SETTINGS };
@@ -99,6 +129,13 @@ export default class BootToTrayPlugin extends Plugin {
 	private lastHotkeyAt = 0;
 	private hotkeyQuietUntil = 0;
 	hotkeyState: HotkeyState = { kind: "off" };
+	private liveSyncStuckSince = 0;
+	private liveSyncNextTryAt = 0;
+	private liveSyncRetryMs = LIVESYNC_RETRY_MIN_MS;
+	private liveSyncRestarting = false;
+	/** How often this session restarted LiveSync's live sync, and when last (for diagnosis). */
+	liveSyncRestarts = 0;
+	liveSyncLastRestartAt = 0;
 
 	async onload(): Promise<void> {
 		if (Platform.isWin) {
@@ -122,6 +159,7 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 
 		this.hookUp();
+		this.registerInterval(window.setInterval(this.checkLiveSync, LIVESYNC_CHECK_MS));
 		await this.createTray();
 		if (!this.tray && this.isHidden()) {
 			// No tray icon means no way back: don't stay hidden.
@@ -149,7 +187,7 @@ export default class BootToTrayPlugin extends Plugin {
 		const raw: unknown = await this.loadData();
 		const data: Partial<Record<keyof BootToTraySettings, unknown>> = raw && typeof raw === "object" ? raw : {};
 		const s: BootToTraySettings = { ...DEFAULT_SETTINGS };
-		for (const k of ["autostart", "startHidden", "closeToTray"] as const) {
+		for (const k of ["autostart", "startHidden", "closeToTray", "reconnectLiveSync"] as const) {
 			const v = data[k];
 			if (typeof v === "boolean") s[k] = v;
 		}
@@ -815,6 +853,69 @@ export default class BootToTrayPlugin extends Plugin {
 		}
 	}
 
+	liveSyncInstalled(): boolean {
+		return !!this.internals().plugins?.plugins?.["obsidian-livesync"];
+	}
+
+	/**
+	 * LiveSync's services when its live sync should be running right now: configured for its
+	 * default server type (remoteType "") in LiveSync mode, started up, not paused by the user, and not paused on
+	 * purpose because the window is hidden. Otherwise null.
+	 */
+	private liveSyncServicesToKeepUp(): LiveSyncServices | null {
+		const sv = this.internals().plugins?.plugins?.["obsidian-livesync"]?.core?.services;
+		if (typeof sv?.replication?.startContinuous !== "function") return null;
+		const s = sv.setting?.currentSettings?.();
+		if (!s || s.isConfigured !== true || s.liveSync !== true || s.remoteType !== "") return null;
+		if (sv.appLifecycle?.isReady?.() !== true || sv.appLifecycle.isSuspended?.() !== false) return null;
+		if (activeDocument.hidden && s.keepReplicationActiveInBackground !== true) return null;
+		return sv;
+	}
+
+	private checkLiveSync = (): void => {
+		if (this.liveSyncRestarting) return;
+		let sv: LiveSyncServices | null = null;
+		let status: unknown;
+		try {
+			sv = this.settings.reconnectLiveSync ? this.liveSyncServicesToKeepUp() : null;
+			status = sv?.replicator?.getActiveReplicator?.()?.syncStatus;
+		} catch {
+			sv = null;
+		}
+		const replication = sv?.replication;
+		if (!replication || typeof status !== "string" || !LIVESYNC_STUCK.has(status)) {
+			this.liveSyncStuckSince = 0;
+			this.liveSyncNextTryAt = 0;
+			this.liveSyncRetryMs = LIVESYNC_RETRY_MIN_MS;
+			return;
+		}
+		const now = Date.now();
+		if (this.liveSyncStuckSince === 0) {
+			// Could be a normal start-up or a reconnect in progress: wait for the next look.
+			this.liveSyncStuckSince = now;
+			return;
+		}
+		if (now < this.liveSyncNextTryAt) return;
+		this.liveSyncRestarting = true;
+		this.liveSyncRestarts++;
+		this.liveSyncLastRestartAt = now;
+		// The same call LiveSync makes itself when it resumes. It only touches replication:
+		// no window is shown, focused or restarted.
+		let attempt: Promise<unknown>;
+		try {
+			attempt = Promise.resolve(replication.startContinuous?.({ trigger: "resume", interaction: { kind: "forbidden" } }));
+		} catch (e) {
+			attempt = Promise.reject(e instanceof Error ? e : new Error(String(e)));
+		}
+		void attempt
+			.catch((e: unknown) => console.warn("Boot to Tray: restarting Self-hosted LiveSync failed", e))
+			.finally(() => {
+				this.liveSyncRestarting = false;
+				this.liveSyncNextTryAt = Date.now() + this.liveSyncRetryMs;
+				this.liveSyncRetryMs = Math.min(this.liveSyncRetryMs * 2, LIVESYNC_RETRY_MAX_MS);
+			});
+	};
+
 	/** Self-hosted LiveSync pauses while the window is hidden unless this option is on. */
 	liveSyncKeepsRunning(): boolean | null {
 		try {
@@ -872,6 +973,12 @@ class BootToTraySettingTab extends PluginSettingTab {
 				name: "Self-hosted LiveSync",
 				desc: t("liveSyncWarning"),
 				visible: () => p.liveSyncKeepsRunning() === false,
+			},
+			{
+				name: t("reconnectName"),
+				desc: t("reconnectDesc"),
+				control: { type: "toggle", key: "reconnectLiveSync" },
+				visible: () => p.liveSyncInstalled(),
 			},
 		];
 	}
@@ -1012,5 +1119,5 @@ class BootToTraySettingTab extends PluginSettingTab {
 }
 
 function isToggleKey(key: string): key is ToggleKey {
-	return key === "autostart" || key === "startHidden" || key === "closeToTray";
+	return key === "autostart" || key === "startHidden" || key === "closeToTray" || key === "reconnectLiveSync";
 }

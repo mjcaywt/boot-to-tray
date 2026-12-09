@@ -23,6 +23,9 @@ export const it: Strings = {
 		"Il pulsante di chiusura (X) nasconde la finestra nell’area di notifica invece di uscire. Per uscire, usa il menu dell’icona nell’area di notifica.",
 	liveSyncWarning:
 		"Self-hosted LiveSync interrompe la sincronizzazione mentre la finestra è nascosta. Attiva «Keep replication active in the background» nelle sue impostazioni di sincronizzazione.",
+	reconnectName: "Riconnetti Self-hosted LiveSync",
+	reconnectDesc:
+		"Se LiveSync non è riuscito a raggiungere il server (ad esempio perché Obsidian si è avviato prima che la rete fosse pronta) e resta disconnesso, la sua sincronizzazione live viene riavviata in background. La finestra non viene toccata. Finché il server resta irraggiungibile, riprova con pause sempre più lunghe (fino a 15 minuti).",
 	hotkeyName: "Scorciatoia per mostrare/nascondere",
 	hotkeyDesc:
 		"Funziona ovunque, anche quando Obsidian è nascosto nell’area di notifica: porta la finestra in primo piano o la nasconde se lo è già. Clicca sulla casella e premi una combinazione di tasti.",

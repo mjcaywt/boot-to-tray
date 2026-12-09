@@ -10,6 +10,12 @@ Release tags are the bare version number (`1.2.0`, no `v` prefix), as Obsidian r
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
+### Added
+
+- **Reconnect Self-hosted LiveSync** (on by default, only shown when LiveSync is installed): when LiveSync's live sync could not reach its server at start-up and stays disconnected, it is restarted in the background, retrying after 1, 2, 4 and 8 minutes and then every 15 minutes while the server stays unreachable. The window is not shown, focused or restarted.
+
 ## [1.2.3] - 2026-12-08
 
 ### Changed
@@ -94,7 +100,8 @@ Initial release.
 - Commands "Hide to tray" and "Show window".
 - English and Simplified Chinese interface.
 
-[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...HEAD
+[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.0...1.2.1
