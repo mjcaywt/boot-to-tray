@@ -34,8 +34,6 @@ A plugin for [Obsidian](https://obsidian.md) on Windows. It keeps Obsidian runni
 
 ### From Obsidian's community plugins
 
-Available after the plugin is approved for Obsidian's community directory.
-
 1. Open **Settings → Community plugins** and turn on community plugins if you haven't yet.
 2. Select **Browse**, search for **Boot to Tray**, then select **Install** and **Enable**.
 
