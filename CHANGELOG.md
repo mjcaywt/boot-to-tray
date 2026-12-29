@@ -10,6 +10,16 @@ Release tags are the bare version number (`1.2.0`, no `v` prefix), as Obsidian r
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-29
+
+### Fixed
+
+- Clicking the reset or clear button next to the hotkey no longer puts the hotkey box into recording mode. Until you clicked somewhere else, the hotkey that had just been reset did not work, and the next key combination you pressed was taken as the new hotkey.
+
+### Changed
+
+- Tested with Obsidian 1.16.2 (Electron 45).
+
 ## [1.3.0] - 2026-12-09
 
 ### Added
@@ -100,7 +110,8 @@ Initial release.
 - Commands "Hide to tray" and "Show window".
 - English and Simplified Chinese interface.
 
-[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2

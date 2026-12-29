@@ -9,6 +9,16 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 
 ## [未发布]
 
+## [1.3.1] - 2026-12-29
+
+### 修复
+
+- 点快捷键旁边的「恢复成 Ctrl + Alt + O」或「关掉呼出快捷键」按钮后，快捷键框不再自己进入「请按下组合键」的状态。以前在点别处之前，刚恢复的快捷键不起作用，接着按的组合键还会被当成新快捷键录进去。
+
+### 变更
+
+- 已在 Obsidian 1.16.2（Electron 45）上测试。
+
 ## [1.3.0] - 2026-12-09
 
 ### 新增
@@ -99,7 +109,8 @@ Boot to Tray 每个版本值得一提的改动都记在这里。
 - 「隐藏到托盘」「显示窗口」两个命令。
 - 英文和简体中文界面。
 
-[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...HEAD
+[未发布]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/mjcaywt/boot-to-tray/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/mjcaywt/boot-to-tray/compare/1.2.1...1.2.2

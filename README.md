@@ -125,7 +125,7 @@ The plugin reaches the desktop shell through Electron APIs (via `@electron/remot
 ## Compatibility
 
 - Obsidian desktop 1.13.0 or later. Not available on mobile.
-- Windows 10 and 11. Tested with Obsidian 1.15.1 on Windows 10.
+- Windows 10 and 11. Tested with Obsidian 1.15.1 and 1.16.2 on Windows 10.
 - On macOS and Linux the plugin does nothing; its settings tab says it only works on Windows.
 - Other plugins that also add a tray icon or change what closing the window does can interfere. If something behaves oddly, try with them turned off.
 

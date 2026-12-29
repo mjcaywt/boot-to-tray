@@ -1021,6 +1021,10 @@ class BootToTraySettingTab extends PluginSettingTab {
 			p.settings.hotkey = acc;
 			await p.saveSettings();
 			p.applyHotkey(notify);
+			// Obsidian focuses the first control of a re-rendered row that had the focus. After a
+			// click on the reset or clear button that is the hotkey box, which would start
+			// recording (and suspend the hotkey just set).
+			setting.settingEl.querySelector<HTMLElement>(":focus")?.blur();
 			this.update();
 		};
 
